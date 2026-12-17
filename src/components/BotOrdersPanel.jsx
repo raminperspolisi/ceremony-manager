@@ -51,7 +51,7 @@ export default function BotOrdersPanel() {
 
   useEffect(() => {
     const initialLoad = window.setTimeout(refreshOrders, 0);
-    const timer = window.setInterval(() => refreshOrders(), 30000);
+    const timer = window.setInterval(() => refreshOrders(), 2 * 60 * 1000);
     return () => {
       window.clearTimeout(initialLoad);
       window.clearInterval(timer);

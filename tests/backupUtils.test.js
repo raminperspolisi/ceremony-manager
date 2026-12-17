@@ -1,7 +1,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BACKUP_TABLES, createBackupDocument, validateBackupDocument } from '../src/backupUtils.js';
-import { restoreBackupDocument } from '../src/backupService.js';
+import { restoreBackupDocument as restoreBackupDocumentWithTransaction } from '../src/backupService.js';
+
+const restoreBackupDocument = (backup, dependencies) => restoreBackupDocumentWithTransaction(backup, {
+  ...dependencies,
+  restoreRowsTransaction: async (_organizationId, operations) => {
+    const restoredIds = new Map();
+    const resolve = (value) => {
+      if (typeof value === 'string') {
+        if (restoredIds.has(value)) return restoredIds.get(value);
+        let rewritten = value;
+        for (const [token, id] of restoredIds) rewritten = rewritten.replaceAll(token, String(id));
+        return rewritten;
+      }
+      if (Array.isArray(value)) return value.map(resolve);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolve(item)]));
+      }
+      return value;
+    };
+
+    for (const operation of operations) {
+      if (operation.operation === 'update') {
+        const { error } = await dependencies.updateRows(operation.table, resolve(operation.values), [
+          { column: 'id', operator: 'eq', value: operation.id },
+        ]);
+        if (error) return { error };
+        continue;
+      }
+      const { data, error } = await dependencies.insertRows(
+        operation.table,
+        operation.rows.map((entry) => resolve(entry.row)),
+      );
+      if (error) return { error };
+      if (!data || data.length !== operation.rows.length) {
+        return { error: new Error(`Unexpected insert result for ${operation.table}`) };
+      }
+      operation.rows.forEach((entry, index) => restoredIds.set(entry.token, data[index].id));
+    }
+    return { data: { restored: true }, error: null };
+  },
+});
 
 test('backup document has a version and all supported tables', () => {
   const document = createBackupDocument({ customers: [{ id: 1 }] }, {
@@ -224,6 +264,39 @@ test('restore merges records by ID without deleting existing data', async () => 
   assert.deepEqual(inserts[0], ['customers', [{ 'Full name': 'جدید' }]]);
 });
 
+test('restore sends its complete write plan through one transaction and reports rollback on failure', async () => {
+  const tables = Object.fromEntries(BACKUP_TABLES.map((table) => [table, []]));
+  tables.customers = [{ id: 'offline:customer-1', 'Full name': 'Ù…Ø´ØªØ±ÛŒ' }];
+  const backup = createBackupDocument(tables, {
+    exportedAt: '2026-10-23T00:00:00.000Z',
+    userId: 'user-1',
+    projectUrl: 'https://example.supabase.co',
+    organizationId: 'organization-1',
+  });
+  const transactionCalls = [];
+
+  await assert.rejects(restoreBackupDocumentWithTransaction(backup, {
+    userId: 'user-1',
+    organizationId: 'organization-1',
+    projectUrl: 'https://example.supabase.co',
+    readTable: async () => ({ data: [], error: null }),
+    restoreRowsTransaction: async (...args) => {
+      transactionCalls.push(args);
+      return { data: null, error: new Error('forced transaction failure') };
+    },
+  }), (error) => {
+    assert.equal(error.transactionRolledBack, true);
+    assert.deepEqual(error.restoredCounts, {});
+    return /forced transaction failure/.test(error.message);
+  });
+
+  assert.equal(transactionCalls.length, 1);
+  assert.equal(transactionCalls[0][0], 'organization-1');
+  assert.equal(transactionCalls[0][1].length, 1);
+  assert.equal(transactionCalls[0][1][0].operation, 'insert');
+  assert.equal(transactionCalls[0][1][0].table, 'customers');
+});
+
 test('restore remaps offline account and invoice IDs before importing cash transactions', async () => {
   const tables = Object.fromEntries(BACKUP_TABLES.map((table) => [table, []]));
   tables.events = [{ id: 'offline:event', event_type: 'عروسی' }];
@@ -320,6 +393,55 @@ test('restore only updates the event link on an existing immutable cash transact
     [{ column: 'id', operator: 'eq', value: 30 }],
   ]]);
   assert.deepEqual(counts.cash_transactions, { updated: 1, inserted: 0 });
+});
+
+test('restore inserts reversals after originals and remaps their source transaction IDs', async () => {
+  const tables = Object.fromEntries(BACKUP_TABLES.map((table) => [table, []]));
+  tables.financial_accounts = [{ id: 8, account_name: 'صندوق', account_type: 'cash' }];
+  tables.cash_transactions = [
+    {
+      id: 30,
+      transaction_type: 'income',
+      amount: 500,
+      account_id: 8,
+      transaction_date: '2026-10-10',
+      offline_sync_id: 'original-transaction',
+    },
+    {
+      id: 31,
+      transaction_type: 'expense',
+      amount: 500,
+      account_id: 8,
+      transaction_date: '2026-10-11',
+      reversal_of_transaction_id: 30,
+      offline_sync_id: 'reversal-transaction',
+    },
+  ];
+  const backup = createBackupDocument(tables, {
+    exportedAt: '2026-10-23T00:00:00.000Z',
+    userId: 'user-1',
+    projectUrl: 'https://example.supabase.co',
+    organizationId: 'organization-1',
+  });
+  const inserted = [];
+  const ids = { financial_accounts: 10, cash_transactions: 40 };
+
+  await restoreBackupDocument(backup, {
+    userId: 'user-1',
+    organizationId: 'organization-1',
+    projectUrl: 'https://example.supabase.co',
+    readTable: async () => ({ data: [], error: null }),
+    updateRows: async () => ({ error: null }),
+    insertRows: async (table, rows) => {
+      inserted.push({ table, rows });
+      return { data: rows.map((row, index) => ({ ...row, id: ids[table] + index })), error: null };
+    },
+  });
+
+  const transactions = inserted.filter((entry) => entry.table === 'cash_transactions');
+  assert.equal(transactions.length, 2);
+  assert.equal(transactions[0].rows[0].reversal_of_transaction_id, undefined);
+  assert.equal(transactions[1].rows[0].reversal_of_transaction_id, 40);
 });
 
 test('restore remaps invoice expense account and cash transaction references', async () => {

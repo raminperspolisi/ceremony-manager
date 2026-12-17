@@ -251,7 +251,8 @@ export default function RemindersPanel({ businessName = 'تشریفات آژو',
   }, []);
 
   useEffect(() => {
-    fetchUpcomingCeremonies();
+    const timer = window.setTimeout(() => { void fetchUpcomingCeremonies(); }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchUpcomingCeremonies]);
 
   useEffect(() => {

@@ -3,46 +3,47 @@ import { readTable } from '../offlineSync';
 import { getInventoryImage } from '../inventoryImage';
 
 export default function InventoryThumbnail({ item, className = '', onImageLoaded }) {
-  const [image, setImage] = useState(() => getInventoryImage(item));
-  const [status, setStatus] = useState(() => (
-    item?.id && item.image === undefined ? 'idle' : 'complete'
-  ));
-  const [failed, setFailed] = useState(false);
+  const [loadedImage, setLoadedImage] = useState(null);
+  const [failedImageId, setFailedImageId] = useState(null);
   const placeholderRef = useRef(null);
+  const itemRef = useRef(item);
   const onImageLoadedRef = useRef(onImageLoaded);
-  onImageLoadedRef.current = onImageLoaded;
+  const itemId = item?.id;
+  const itemImage = getInventoryImage(item);
+  const image = itemImage
+    || (loadedImage?.id === itemId ? loadedImage.image : null);
+  const failed = failedImageId === itemId && !itemImage;
 
   useEffect(() => {
-    setImage(getInventoryImage(item));
-    setStatus(item?.id && item.image === undefined ? 'idle' : 'complete');
-    setFailed(false);
-  }, [item?.id, item?.image]);
+    itemRef.current = item;
+    onImageLoadedRef.current = onImageLoaded;
+  }, [item, onImageLoaded]);
 
   useEffect(() => {
-    if (!item?.id || item.image !== undefined) return undefined;
+    if (!itemId || item?.image !== undefined) return undefined;
     let cancelled = false;
     let observer;
 
     const loadImage = async () => {
-      setStatus('loading');
       const { data, error } = await readTable('inventory', {
         columns: 'id, image',
-        filters: [{ column: 'id', operator: 'eq', value: item.id }],
+        filters: [{ column: 'id', operator: 'eq', value: itemId }],
         limit: 1,
       });
       if (cancelled) return;
       if (error) {
-        console.error(`دریافت تصویر کالای ${item.id} ناموفق بود:`, error.message);
-        setStatus('failed');
+        console.error(`دریافت تصویر کالای ${itemId} ناموفق بود:`, error.message);
+        setFailedImageId(itemId);
         return;
       }
 
       const loadedImage = getInventoryImage(data?.[0]);
       if (loadedImage) {
-        setImage(loadedImage);
-        onImageLoadedRef.current?.({ ...item, image: loadedImage });
+        setLoadedImage({ id: itemId, image: loadedImage });
+        onImageLoadedRef.current?.({ ...itemRef.current, image: loadedImage });
+      } else {
+        setFailedImageId(itemId);
       }
-      setStatus('complete');
     };
 
     const placeholder = placeholderRef.current;
@@ -65,7 +66,7 @@ export default function InventoryThumbnail({ item, className = '', onImageLoaded
       cancelled = true;
       observer?.disconnect();
     };
-  }, [item?.id, item?.image]);
+  }, [itemId, item?.image]);
 
   if (image && !failed) {
     return (
@@ -74,11 +75,11 @@ export default function InventoryThumbnail({ item, className = '', onImageLoaded
         src={image}
         alt={`تصویر ${item?.title || 'کالا'}`}
         loading="lazy"
-        onError={() => setFailed(true)}
+        onError={() => setFailedImageId(itemId)}
       />
     );
   }
-  if (status === 'idle' || status === 'loading') {
+  if (!failed && itemId && item?.image === undefined) {
     return (
       <span ref={placeholderRef} className={`inventory-thumbnail ${className}`} aria-hidden="true">
         {item?.title?.trim()?.slice(0, 1) || ''}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { supabase } from './supabaseClient';
 import SMSAuthPanel from './components/SMSAuthPanel';
 import InventoryPanel from './components/InventoryPanel';
@@ -23,10 +23,12 @@ import { getBusinessContact, normalizeProfileLinks } from './profileLinks';
 import {
   getOfflineSyncStatus,
   INVENTORY_LIST_COLUMNS,
+  clearOfflineDataForUser,
   readTable,
   setOfflineOrganization,
   setOfflineUser,
   subscribeOfflineSyncStatus,
+  syncBeforeSignOut,
   syncPendingMutations,
   warmOfflineCache,
 } from './offlineSync';
@@ -136,6 +138,18 @@ const normalizeSearchText = (value) => String(value ?? '')
   .replace(/\s+/g, ' ')
   .trim();
 
+const getSectionPermissionSignature = (membership) => Object.entries(membership?.section_permissions || {})
+  .filter(([, allowed]) => Boolean(allowed))
+  .map(([section]) => section)
+  .sort()
+  .join('\u0000');
+const createSectionAccessChecker = (hasMembership, isAdmin, permissionSignature) => (section) => {
+  if (section === 'organization-creation') return hasMembership;
+  if (isAdmin) return true;
+  const permission = SECTION_PERMISSION_BY_NAV[section] || section;
+  return permissionSignature.split('\u0000').includes(permission);
+};
+
 async function readAllTableRows(table) {
   const pageSize = 1000;
   const rows = [];
@@ -220,13 +234,12 @@ export default function App() {
   const [telegramReminderError, setTelegramReminderError] = useState('');
   const [telegramReminderMessage, setTelegramReminderMessage] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, _setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [windowMode, setWindowMode] = useState('normal');
   const windowRestoreModeRef = useRef('normal');
   const [activeSection, setActiveSection] = useState(getInitialActiveSection);
   const activeSectionRef = useRef(activeSection);
-  activeSectionRef.current = activeSection;
   const [sectionPopup, setSectionPopup] = useState(() => {
     const section = window.history.state?.[APP_SECTION_POPUP_HISTORY_KEY];
     return typeof section === 'string' ? section : null;
@@ -245,7 +258,6 @@ export default function App() {
   const [globalSearchResults, setGlobalSearchResults] = useState([]);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const backLayerStateRef = useRef({});
-  backLayerStateRef.current = { profileOpen, profileLoading, mobileMenuOpen, globalSearchOpen, sectionPopup };
   const [globalSearchLoading, setGlobalSearchLoading] = useState(false);
   const [globalSearchError, setGlobalSearchError] = useState('');
   const [globalSearchRevision, setGlobalSearchRevision] = useState(0);
@@ -301,16 +313,23 @@ export default function App() {
     };
   }, []);
   const activeOrganizationMembership = organizationMemberships.find(
-    (membership) => membership.organization_id === activeOrganizationId,
+    (membership) => membership.organization_id === activeOrganizationId
+      && membership.user_id === sessionUserId,
   ) || null;
   const activeOrganization = activeOrganizationMembership?.organizations || null;
   const isOrganizationAdmin = ['owner', 'admin'].includes(activeOrganizationMembership?.role);
-  const hasSectionAccess = useCallback((section) => {
-    if (section === 'organization-creation') return Boolean(activeOrganizationMembership);
-    if (isOrganizationAdmin) return true;
-    const permission = SECTION_PERMISSION_BY_NAV[section] || section;
-    return Boolean(activeOrganizationMembership?.section_permissions?.[permission]);
-  }, [activeOrganizationMembership, isOrganizationAdmin]);
+  const hasActiveMembership = Boolean(activeOrganizationMembership);
+  const sectionPermissionSignature = String(getSectionPermissionSignature(activeOrganizationMembership));
+  const hasSectionAccess = useMemo(
+    () => createSectionAccessChecker(hasActiveMembership, isOrganizationAdmin, sectionPermissionSignature),
+    [hasActiveMembership, isOrganizationAdmin, sectionPermissionSignature],
+  );
+  useLayoutEffect(() => {
+    activeSectionRef.current = activeSection;
+  }, [activeSection]);
+  useLayoutEffect(() => {
+    backLayerStateRef.current = { profileOpen, profileLoading, mobileMenuOpen, globalSearchOpen, sectionPopup };
+  }, [profileOpen, profileLoading, mobileMenuOpen, globalSearchOpen, sectionPopup]);
   useEffect(() => {
     sectionPopupRef.current = sectionPopup;
   }, [sectionPopup]);
@@ -429,7 +448,7 @@ export default function App() {
   }, []);
 
   // تابع دریافت داده‌ها
-  const fetchData = async ({ requireOnline = false } = {}) => {
+  const fetchData = useCallback(async ({ requireOnline = false } = {}) => {
     if (requireOnline) setInventoryRefreshing(true);
     setInventoryLoading(true);
     try {
@@ -456,7 +475,7 @@ export default function App() {
       setInventoryLoading(false);
       if (requireOnline) setInventoryRefreshing(false);
     }
-  };
+  }, [toast]);
 
   const refreshOrganizationMemberships = useCallback(async (preferredOrganizationId) => {
     if (!sessionUserId) return [];
@@ -488,31 +507,28 @@ export default function App() {
   }, [sessionUserId]);
 
   useEffect(() => {
-    if (!sessionUserId) {
-      setOrganizationMemberships([]);
-      setActiveOrganizationId(null);
-      setOfflineOrganization(null);
-      setOrganizationLoading(false);
-      return undefined;
-    }
+    if (!sessionUserId) return undefined;
     let active = true;
-    setOrganizationMemberships([]);
-    setActiveOrganizationId(null);
-    setOfflineOrganization(null);
-    setOrganizationLoading(true);
-    refreshOrganizationMemberships().catch((error) => {
-      if (active) console.error('بارگیری فضای کاری ناموفق بود:', error.message);
-    });
-    return () => { active = false; };
+    const timer = window.setTimeout(() => {
+      refreshOrganizationMemberships().catch((error) => {
+        if (active) console.error('بارگیری فضای کاری ناموفق بود:', error.message);
+      });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [sessionUserId, refreshOrganizationMemberships]);
 
   useEffect(() => {
     if (!activeOrganizationMembership || hasSectionAccess(activeSection)) return;
     const fallbackSection = SECTION_FALLBACK_ORDER.find((section) => hasSectionAccess(section));
     const nextSection = fallbackSection || (isOrganizationAdmin ? 'organization-management' : 'organization-creation');
-    activeSectionRef.current = nextSection;
-    setActiveSection(nextSection);
-    setVisitedSections((visited) => new Set(visited).add(nextSection));
+    const timer = window.setTimeout(() => {
+      setActiveSection(nextSection);
+      setVisitedSections((visited) => new Set(visited).add(nextSection));
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [
     activeOrganizationId,
     activeOrganizationMembership,
@@ -527,13 +543,15 @@ export default function App() {
       (sectionPopup === 'organization-management' && isOrganizationAdmin)
       || (sectionPopup !== 'organization-management' && hasSectionAccess(sectionPopup))
     ) return;
-    closeSectionPopup();
+    const timer = window.setTimeout(closeSectionPopup, 0);
+    return () => window.clearTimeout(timer);
   }, [closeSectionPopup, hasSectionAccess, isOrganizationAdmin, sectionPopup]);
 
   useEffect(() => {
-    if (session && activeOrganizationId && hasSectionAccess('inventory')) fetchData();
-    else setInventory([]);
-  }, [session, activeOrganizationId, activeOrganizationMembership, hasSectionAccess]);
+    if (!session || !activeOrganizationId || !hasSectionAccess('inventory')) return undefined;
+    const timer = window.setTimeout(() => { void fetchData(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [session, activeOrganizationId, activeOrganizationMembership, hasSectionAccess, fetchData]);
 
   useEffect(() => {
     const refreshSearchCache = () => {
@@ -731,7 +749,6 @@ export default function App() {
 
   useEffect(() => {
     if (!sessionUserId || !activeOrganizationId || !hasSectionAccess('bot-orders')) {
-      setBotOrderNotification(null);
       return undefined;
     }
 
@@ -815,11 +832,11 @@ export default function App() {
 
   useEffect(() => {
     const refreshInventoryCache = () => {
-      if (sessionUserId && activeOrganizationId && hasSectionAccess('inventory')) fetchData();
+      if (sessionUserId && activeOrganizationId && hasSectionAccess('inventory')) void fetchData();
     };
     window.addEventListener('offline-data-updated', refreshInventoryCache);
     return () => window.removeEventListener('offline-data-updated', refreshInventoryCache);
-  }, [sessionUserId, activeOrganizationId, activeOrganizationMembership, hasSectionAccess]);
+  }, [sessionUserId, activeOrganizationId, activeOrganizationMembership, hasSectionAccess, fetchData]);
 
   useEffect(() => {
     const handleFunctionKey = (event) => {
@@ -1080,11 +1097,15 @@ export default function App() {
   const handleSignOut = async () => {
     closeSectionPopup();
     setAuthError('');
-    const { error } = await supabase.auth.signOut();
-    if (error) setAuthError('خطا در خروج: ' + error.message);
-    else {
+    try {
+      await syncBeforeSignOut(sessionUserId);
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      await clearOfflineDataForUser(sessionUserId);
       setInventory([]);
       setSelectedItems([]);
+    } catch (error) {
+      setAuthError('خروج انجام نشد: ' + error.message);
     }
   };
 
@@ -1688,7 +1709,7 @@ export default function App() {
           <span className="status-dot" />
         </div>
         </header>
-      {botOrderNotification && (
+      {botOrderNotification && sessionUserId && activeOrganizationId && hasSectionAccess('bot-orders') && (
         <div className="bot-order-notice" role="status" aria-live="polite">
           <span>
             سفارش جدید ربات ثبت شد

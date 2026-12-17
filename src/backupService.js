@@ -47,7 +47,8 @@ const RESTORE_STEPS = [
   { table: 'inventory_reservations', filter: (row) => row.source_type === 'invoice' },
   { table: 'inventory_stock_movements', filter: (row) => Boolean(row.reservation_id) },
   'financial_accounts',
-  'cash_transactions',
+  { table: 'cash_transactions', filter: (row) => !row.reversal_of_transaction_id },
+  { table: 'cash_transactions', filter: (row) => Boolean(row.reversal_of_transaction_id) },
   'invoice_expenses',
   'business_contacts',
   'workspace_tasks',
@@ -71,7 +72,7 @@ export async function readAllBackupRows(table, readTable) {
 
 export async function restoreBackupDocument(
   value,
-  { userId, organizationId, projectUrl, readTable, insertRows, updateRows },
+  { userId, organizationId, projectUrl, readTable, restoreRowsTransaction },
 ) {
   const backup = validateBackupDocument(value);
   if (backup.userId !== userId) throw new Error('این فایل پشتیبان متعلق به حساب کاربری دیگری است.');
@@ -80,7 +81,12 @@ export async function restoreBackupDocument(
     throw new Error('این فایل پشتیبان متعلق به فضای کاری دیگری است.');
   }
 
+  if (typeof restoreRowsTransaction !== 'function') {
+    throw new Error('Transactional restore is not configured.');
+  }
+
   const restoredCounts = {};
+  const operations = [];
   const restoredIds = new Map(BACKUP_TABLES.map((table) => [table, new Map()]));
   const rewriteReferences = (table, source) => {
     const row = { ...source };
@@ -115,6 +121,7 @@ export async function restoreBackupDocument(
           ['transfer_to_account_id', 'financial_accounts'],
           ['invoice_id', 'invoices'],
           ['event_id', 'events'],
+          ['reversal_of_transaction_id', 'cash_transactions'],
         ]
         : table === 'invoice_expenses'
           ? [
@@ -200,9 +207,11 @@ export async function restoreBackupDocument(
           if (table === 'cash_transactions'
             && Object.hasOwn(comparableRow, 'event_id')
             && String(existingRow.event_id ?? '') !== String(comparableRow.event_id ?? '')) {
-            const { error } = await updateRows(table, {
-              event_id: comparableRow.event_id ?? null,
-            }, [{ column: 'id', operator: 'eq', value: existingRow.id }]);
+            const error = null;
+            operations.push({
+              operation: 'update', table, id: existingRow.id,
+              values: { event_id: comparableRow.event_id ?? null },
+            });
             if (error) {
               throw new Error(`اتصال گردش مالی ${row.id} به مراسم بازیابی نشد: ${error.message}`);
             }
@@ -210,21 +219,30 @@ export async function restoreBackupDocument(
           }
           continue;
         }
-        const { ...updates } = row;
+        const updates = rewriteReferences(table, row);
         delete updates.id;
         delete updates.organization_id;
-        const { error } = await updateRows(
-          table,
-          updates,
-          [{ column: 'id', operator: 'eq', value: existingRow.id }],
-        );
+        const error = null;
+        operations.push({ operation: 'update', table, id: existingRow.id, values: updates });
         if (error) {
           throw new Error(`به‌روزرسانی ${TABLE_LABELS[table]} با شناسهٔ ${existingRow.id} ناموفق بود: ${error.message}`);
         }
         restoredCounts[table].updated += 1;
       }
       if (rowsToInsert.length) {
-        const { data, error } = await insertRows(table, rowsToInsert);
+        const error = null;
+        const data = sourceIdsToInsert.map((sourceId) => ({
+          id: `__restore_id__:${table}:${sourceId}`,
+        }));
+        operations.push({
+          operation: 'insert',
+          table,
+          rows: rowsToInsert.map((row, index) => ({
+            sourceId: sourceIdsToInsert[index],
+            token: `__restore_id__:${table}:${sourceIdsToInsert[index]}`,
+            row,
+          })),
+        });
         if (error) throw new Error(`افزودن ${TABLE_LABELS[table]} ناموفق بود: ${error.message}`);
         if (!data || data.length !== sourceIdsToInsert.length) {
           throw new Error(`تعداد رکوردهای افزوده‌شده در ${TABLE_LABELS[table]} با فایل پشتیبان هم‌خوانی ندارد.`);
@@ -235,8 +253,13 @@ export async function restoreBackupDocument(
         restoredCounts[table].inserted += rowsToInsert.length;
       }
     }
+    const { error } = await restoreRowsTransaction(organizationId, operations);
+    if (error) throw new Error(error.message);
   } catch (error) {
-    throw Object.assign(new Error(error.message), { restoredCounts });
+    throw Object.assign(new Error(error.message), {
+      restoredCounts: {},
+      transactionRolledBack: true,
+    });
   }
 
   return restoredCounts;

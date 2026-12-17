@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { readTable } from '../offlineSync';
 import { formatDisplay, formatPersianDigits } from '../styles';
 
@@ -9,13 +9,7 @@ export default function FinancialReportPanel() {
   const [totalRentProfit, setTotalRentProfit] = useState(0);
   const [totalSaleProfit, setTotalSaleProfit] = useState(0);
 
-  useEffect(() => {
-    fetchOfficialInvoicesReport();
-    window.addEventListener('offline-data-updated', fetchOfficialInvoicesReport);
-    return () => window.removeEventListener('offline-data-updated', fetchOfficialInvoicesReport);
-  }, []);
-
-  async function fetchOfficialInvoicesReport() {
+  const fetchOfficialInvoicesReport = useCallback(async () => {
     // خواندن داده‌ها فقط از فاکتورهای رسمی (جدول invoices)
     const { data, error } = await readTable('invoices', { orderBy: 'created_at', ascending: false });
     
@@ -57,7 +51,16 @@ export default function FinancialReportPanel() {
       setTotalSaleProfit(saleProfitSum);
       setTotalProfit(rentProfitSum + saleProfitSum);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void fetchOfficialInvoicesReport(); }, 0);
+    window.addEventListener('offline-data-updated', fetchOfficialInvoicesReport);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('offline-data-updated', fetchOfficialInvoicesReport);
+    };
+  }, [fetchOfficialInvoicesReport]);
 
   return (
     <div style={{ background: '#fff', padding: '15px', borderRadius: '8px', border: '1px solid #e2e8f0', direction: 'rtl' }}>

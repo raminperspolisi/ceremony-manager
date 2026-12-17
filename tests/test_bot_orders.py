@@ -182,6 +182,7 @@ class BotOrderWorkflowTests(unittest.TestCase):
         }
 
         with (
+            patch("run_bot.get_bot_store_identifiers", return_value=["initial"]),
             patch("run_bot.claim_bot_order_payment_notification", return_value=order),
             patch(
                 "run_bot.complete_bot_order_payment_notification",
@@ -203,6 +204,7 @@ class BotOrderWorkflowTests(unittest.TestCase):
 
     def test_failed_payment_notification_is_left_for_retry(self):
         with (
+            patch("run_bot.get_bot_store_identifiers", return_value=["initial"]),
             patch(
                 "run_bot.claim_bot_order_payment_notification",
                 return_value={
@@ -347,7 +349,7 @@ class BotOrderWorkflowTests(unittest.TestCase):
             handle_receipt_request(callback, 42)
 
         rpc.assert_called_once_with(42, "receipt")
-        self.assertEqual(awaiting_receipts["9001"], "42")
+        self.assertEqual(awaiting_receipts["initial:9001"], "42")
         answer.assert_called_once()
         send.assert_called_once()
 
@@ -373,7 +375,7 @@ class BotOrderWorkflowTests(unittest.TestCase):
 
         forward.assert_called_once()
         update_status.assert_called_once_with(42, "payment_review")
-        self.assertNotIn("9001", awaiting_receipts)
+        self.assertNotIn("initial:9001", awaiting_receipts)
         self.assertIn("برای مدیر ارسال شد", send.call_args.args[1])
         self.assertIn("به‌تنهایی تأیید واریز محسوب نمی‌شود", send.call_args.args[1])
 

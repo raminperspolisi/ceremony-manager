@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { SUPABASE_URL } from '../supabaseClient';
 import { BACKUP_TABLES, createBackupDocument, validateBackupDocument } from '../backupUtils';
 import { readAllBackupRows, restoreBackupDocument } from '../backupService';
-import { insertRows, readTable, updateRows } from '../offlineSync';
+import { readTable, restoreRowsTransaction } from '../offlineSync';
 import { useToast } from './useToast';
 
 const TABLE_LABELS = {
@@ -90,8 +90,7 @@ export default function BackupPanel({ userId, organizationId }) {
         organizationId,
         projectUrl: SUPABASE_URL,
         readTable,
-        insertRows,
-        updateRows,
+        restoreRowsTransaction,
       });
 
       const summary = BACKUP_TABLES
@@ -101,6 +100,9 @@ export default function BackupPanel({ userId, organizationId }) {
       toast('success', 'بازیابی پشتیبان با موفقیت انجام شد.');
       window.dispatchEvent(new Event('offline-data-updated'));
     } catch (error) {
+      if (error.transactionRolledBack) {
+        error.message = `${error.message} تراکنش دیتابیس rollback شد و تغییری از این بازیابی باقی نماند.`;
+      }
       const completed = BACKUP_TABLES
         .filter((table) => error.restoredCounts?.[table]?.updated || error.restoredCounts?.[table]?.inserted)
         .map((table) => `${TABLE_LABELS[table]} (${error.restoredCounts[table].updated} به‌روزرسانی، ${error.restoredCounts[table].inserted} افزودن)`);

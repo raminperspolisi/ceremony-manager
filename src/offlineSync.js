@@ -365,6 +365,58 @@ export const setOfflineOrganization = (organizationId) => {
   if (activeOrganizationId && activeUserId && navigator.onLine) void syncPendingMutations();
 };
 
+export async function restoreRowsTransaction(organizationId, operations) {
+  if (!navigator.onLine) {
+    return { data: null, error: { message: 'بازیابی پشتیبان به اتصال آنلاین نیاز دارد؛ هیچ تغییری اعمال نشد.' } };
+  }
+  return supabase.rpc('restore_backup_transaction', {
+    p_organization_id: organizationId,
+    p_operations: operations,
+  });
+}
+
+export async function clearOfflineDataForUser(userId) {
+  if (!userId) return;
+  const database = await openDatabase();
+  const scopePrefix = `${userId}:`;
+  const transaction = database.transaction(['records', 'mutations', 'idMappings'], 'readwrite');
+  const records = transaction.objectStore('records');
+  const mutations = transaction.objectStore('mutations');
+  const idMappings = transaction.objectStore('idMappings');
+  const [recordEntries, pendingMutations, mappings] = await Promise.all([
+    requestResult(records.getAll()),
+    requestResult(mutations.getAll()),
+    requestResult(idMappings.getAll()),
+  ]);
+  if (pendingMutations.some((mutation) => mutation.userId?.startsWith(scopePrefix))) {
+    transaction.abort();
+    throw new Error('تغییرات آفلاین همگام‌نشده وجود دارد؛ پس از اتصال دوباره تلاش کنید تا اطلاعات از دست نرود.');
+  }
+  recordEntries
+    .filter((entry) => entry.userId?.startsWith(scopePrefix))
+    .forEach((entry) => records.delete(entry.key));
+  mappings
+    .filter((mapping) => mapping.userId?.startsWith(scopePrefix))
+    .forEach((mapping) => idMappings.delete(mapping.key));
+  await new Promise((resolve, reject) => {
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error('پاک‌سازی داده‌های آفلاین ناموفق بود.'));
+    transaction.onabort = () => reject(transaction.error || new Error('پاک‌سازی داده‌های آفلاین لغو شد.'));
+  });
+}
+
+export async function syncBeforeSignOut(userId) {
+  if (!userId) return;
+  if (navigator.onLine && activeUserId === userId && activeOrganizationId) {
+    await syncPendingMutations();
+  }
+  const { store } = await getStore('mutations');
+  const pendingMutations = await requestResult(store.getAll());
+  if (pendingMutations.some((mutation) => mutation.userId?.startsWith(`${userId}:`))) {
+    throw new Error('تغییرات آفلاین همگام‌نشده وجود دارد؛ برای جلوگیری از حذف اطلاعات، ابتدا اتصال را برقرار و همگام‌سازی را کامل کنید.');
+  }
+}
+
 export const getOfflineSyncStatus = () => syncStatus;
 export const subscribeOfflineSyncStatus = (listener) => {
   statusListeners.add(listener);

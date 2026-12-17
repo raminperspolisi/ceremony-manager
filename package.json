@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "test": "node --test --test-force-exit tests/*.test.js",
+    "test:integration": "node --test --test-force-exit tests/integration/*.test.js",
     "preview": "vite preview",
     "generate-icons": "node scripts/generate-icons.mjs"
   },

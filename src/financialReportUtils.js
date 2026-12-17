@@ -1,41 +1,144 @@
-import { getInvoiceSalesCost } from './cashbookUtils.js';
+import { getInvoiceSalesCost } from './invoiceFinancials.js';
+import {
+  calculateInvoiceItemsTotal,
+  getInvoiceItemDetails,
+  getInvoiceItemCost,
+  getInvoiceItems,
+} from './invoiceFinancials.js';
+import { getInvoiceExpenses, sumInvoiceExpenses } from './invoiceExpenseUtils.js';
 
-const getItemCategory = (item) => {
-  const type = String(item?.item_type || item?.type || '').trim().toLocaleLowerCase('fa-IR');
-  if (['rent', 'اجاره', 'اجاره‌ای', 'اجاره ای'].includes(type)) return 'rent';
-  if (['sale', 'فروش', 'فروشی'].includes(type)) return 'sale';
-  return 'unclassified';
+export {
+  calculateInvoiceItemsTotal,
+  getInvoiceItemDetails,
+  getInvoiceItemCost,
+  getInvoiceItems,
 };
 
-export const getInvoiceItems = (invoice) => {
-  const itemLists = [invoice?.items_data, invoice?.items_json, invoice?.items];
-  return itemLists.find((items) => Array.isArray(items) && items.length > 0)
-    || itemLists.find(Array.isArray)
-    || [];
-};
-
-export const getInvoiceItemDetails = (item) => {
-  const quantityValue = Number(item?.qty ?? item?.requestedQuantity ?? 1);
-  const quantity = Number.isFinite(quantityValue) && quantityValue > 0 ? quantityValue : 0;
-  const level = String(item?.price_level || '1');
-  const selectedPrice = level === '2' ? item?.p2 : level === '3' ? item?.p3 : item?.p1;
-  const unitPriceValue = Number(item?.unit_price ?? selectedPrice ?? item?.price ?? item?.p1 ?? 0);
-  const unitPrice = Number.isFinite(unitPriceValue) && unitPriceValue >= 0 ? unitPriceValue : 0;
-
-  return {
-    category: getItemCategory(item),
-    quantity,
-    unitPrice,
-    total: quantity * unitPrice,
+export const summarizeInvoiceAnalytics = (invoices, invoiceExpenses, getMonthKey) => {
+  const summary = {
+    revenue: 0,
+    salesRevenue: 0,
+    costedSalesRevenue: 0,
+    collected: 0,
+    receivables: 0,
+    costOfGoods: 0,
+    salesProfit: 0,
+    invoiceExpenses: 0,
+    rentRevenue: 0,
+    missingCostCount: 0,
+    missingItemInvoiceCount: 0,
+    items: {},
+    months: {},
   };
+
+  for (const invoice of invoices) {
+    const invoiceRevenue = Number(invoice.total_price || invoice.total_amount || 0);
+    summary.revenue += invoiceRevenue;
+    const paid = Math.min(Math.max(Number(invoice.paid_amount || 0), 0), invoiceRevenue);
+    summary.collected += paid;
+    summary.receivables += Math.max(invoiceRevenue - paid, 0);
+
+    const monthKey = getMonthKey(invoice);
+    if (monthKey && !summary.months[monthKey]) {
+      summary.months[monthKey] = { salesRevenue: 0, costedSalesRevenue: 0, costs: 0, net: 0 };
+    }
+    summary.invoiceExpenses += sumInvoiceExpenses(getInvoiceExpenses(invoiceExpenses, invoice.id));
+
+    const items = getInvoiceItems(invoice);
+    if (!items.length) summary.missingItemInvoiceCount += 1;
+    items.forEach((item) => {
+      const name = String(item.title || item.item_name || item.name || 'خدمت نامشخص').trim();
+      const details = getInvoiceItemDetails(item);
+      const rent = details.category === 'rent';
+      const costDetails = getInvoiceItemCost(item, details.quantity);
+      const revenue = details.total;
+
+      if (rent) summary.rentRevenue += revenue;
+      else {
+        summary.salesRevenue += revenue;
+        if (monthKey) summary.months[monthKey].salesRevenue += revenue;
+        if (costDetails.totalCost !== null) {
+          summary.costedSalesRevenue += revenue;
+          if (monthKey) summary.months[monthKey].costedSalesRevenue += revenue;
+          summary.costOfGoods += costDetails.totalCost;
+          summary.salesProfit += revenue - costDetails.totalCost;
+          if (monthKey) summary.months[monthKey].costs += costDetails.totalCost;
+        } else {
+          summary.missingCostCount += 1;
+        }
+      }
+
+      const itemKey = `${rent ? 'rent' : 'sale'}:${name}`;
+      if (!summary.items[itemKey]) {
+        summary.items[itemKey] = {
+          key: itemKey,
+          name,
+          quantity: 0,
+          revenue: 0,
+          profit: 0,
+          isRent: rent,
+          hasUnknownCost: false,
+        };
+      }
+      const aggregate = summary.items[itemKey];
+      aggregate.quantity += details.quantity;
+      aggregate.revenue += revenue;
+      if (rent) return;
+      if (costDetails.totalCost !== null) aggregate.profit += revenue - costDetails.totalCost;
+      else aggregate.hasUnknownCost = true;
+    });
+  }
+
+  Object.values(summary.months).forEach((month) => {
+    month.net = month.costedSalesRevenue - month.costs;
+  });
+  return summary;
 };
 
-export const calculateInvoiceItemsTotal = (items) => (
-  (Array.isArray(items) ? items : []).reduce(
-    (total, item) => total + getInvoiceItemDetails(item).total,
-    0,
-  )
-);
+export const summarizeInvoiceBreakdown = (invoice, invoiceExpenses = []) => {
+  const summary = {
+    total: Number(invoice.total_price || invoice.total_amount || 0),
+    salesRevenue: 0,
+    costedSalesRevenue: 0,
+    costOfGoods: 0,
+    profit: 0,
+    invoiceExpenses: getInvoiceExpenses(invoiceExpenses, invoice.id),
+    rentRevenue: 0,
+    missingCostCount: 0,
+    items: [],
+  };
+  summary.invoiceExpenseTotal = sumInvoiceExpenses(summary.invoiceExpenses);
+
+  getInvoiceItems(invoice).forEach((item, index) => {
+    const details = getInvoiceItemDetails(item);
+    const rent = details.category === 'rent';
+    const itemCost = getInvoiceItemCost(item, details.quantity);
+    const cost = !rent ? itemCost.totalCost : null;
+    const profit = cost === null || rent ? null : details.total - cost;
+    if (rent) summary.rentRevenue += details.total;
+    else {
+      summary.salesRevenue += details.total;
+      if (cost !== null) {
+        summary.costedSalesRevenue += details.total;
+        summary.costOfGoods += cost;
+        summary.profit += profit;
+      } else summary.missingCostCount += 1;
+    }
+    summary.items.push({
+      key: `${invoice.id}-${index}`,
+      title: item.title || item.item_name || item.name || 'خدمت نامشخص',
+      type: rent ? 'اجاره‌ای' : 'فروشی',
+      rent,
+      quantity: details.quantity,
+      unitPrice: details.unitPrice,
+      unitCost: itemCost.unitCost,
+      revenue: details.total,
+      cost,
+      profit,
+    });
+  });
+  return summary;
+};
 
 export const summarizeInvoiceRevenue = (invoices) => {
   const summary = {

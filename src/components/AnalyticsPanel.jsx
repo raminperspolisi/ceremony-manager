@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import moment from 'jalali-moment';
 import { readTable } from '../offlineSync';
-import { getInvoiceExpenses, sumInvoiceExpenses } from '../invoiceExpenseUtils';
+import { summarizeInvoiceAnalytics, summarizeInvoiceBreakdown } from '../financialReportUtils';
 import { formatMoney } from '../styles';
 
 const PERIODS = [
@@ -26,90 +26,12 @@ const toISODate = (value) => {
   return '';
 };
 
-const getInvoiceItems = (invoice) => {
-  return [invoice.items_data, invoice.items_json, invoice.items]
-    .find((items) => Array.isArray(items) && items.length > 0) || [];
-};
-
-const getItemPrice = (item) => {
-  const level = String(item.price_level || '1');
-  if (level === '2') return Number(item.p2 || 0);
-  if (level === '3') return Number(item.p3 || 0);
-  return Number(item.p1 ?? item.unit_price ?? item.price ?? 0);
-};
-
-const getItemUnitCost = (item, quantity) => {
-  const unitCost = [item.base_cost, item.cost, item.unit_cost]
-    .map(Number)
-    .find((cost) => Number.isFinite(cost) && cost > 0);
-  if (unitCost !== undefined) return unitCost;
-
-  const totalCost = Number(item.total_cost);
-  return Number.isFinite(totalCost) && totalCost > 0 && quantity > 0
-    ? totalCost / quantity
-    : null;
-};
-
-const isRentItem = (item) => ['rent', 'اجاره', 'اجاره‌ای'].includes(item.item_type || item.type);
-
 const formatDate = (value) => value ? moment(value).locale('fa').format('jYYYY/jMM/jDD') : '—';
 const normalizeSearch = (value) => String(value ?? '')
   .replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))
   .replace(/[٠-٩]/g, (digit) => '٠١٢٣٤٥٦٧٨٩'.indexOf(digit))
   .trim()
   .toLocaleLowerCase('fa-IR');
-
-function getInvoiceBreakdown(invoice, invoiceExpenses = []) {
-  const summary = {
-    total: Number(invoice.total_price || invoice.total_amount || 0),
-    salesRevenue: 0,
-    costedSalesRevenue: 0,
-    costOfGoods: 0,
-    profit: 0,
-    invoiceExpenses: getInvoiceExpenses(invoiceExpenses, invoice.id),
-    rentRevenue: 0,
-    missingCostCount: 0,
-    items: [],
-  };
-  summary.invoiceExpenseTotal = sumInvoiceExpenses(summary.invoiceExpenses);
-
-  getInvoiceItems(invoice).forEach((item, index) => {
-    const quantity = Math.max(Number(item.qty || item.quantity || item.requestedQuantity || 1), 0);
-    const unitPrice = getItemPrice(item);
-    const unitCost = getItemUnitCost(item, quantity);
-    const rent = isRentItem(item);
-    const revenue = unitPrice * quantity;
-    const cost = !rent && unitCost !== null ? unitCost * quantity : null;
-    const profit = !rent && unitCost !== null ? revenue - cost : null;
-
-    if (rent) summary.rentRevenue += revenue;
-    else {
-      summary.salesRevenue += revenue;
-      if (unitCost !== null) {
-        summary.costedSalesRevenue += revenue;
-        summary.costOfGoods += cost;
-        summary.profit += profit;
-      } else {
-        summary.missingCostCount += 1;
-      }
-    }
-
-    summary.items.push({
-      key: `${invoice.id}-${index}`,
-      title: item.title || item.item_name || item.name || 'خدمت نامشخص',
-      type: rent ? 'اجاره‌ای' : 'فروشی',
-      rent,
-      quantity,
-      unitPrice,
-      unitCost,
-      revenue,
-      cost,
-      profit,
-    });
-  });
-
-  return summary;
-}
 
 function getPeriodBounds(period, customFrom, customTo) {
   const now = moment();
@@ -171,9 +93,13 @@ export default function AnalyticsPanel() {
   }, []);
 
   useEffect(() => {
-    fetchAnalyticsData();
-    window.addEventListener('offline-data-updated', fetchAnalyticsData);
-    return () => window.removeEventListener('offline-data-updated', fetchAnalyticsData);
+    const timer = window.setTimeout(() => { void fetchAnalyticsData(); }, 0);
+    const refreshAfterSync = () => { void fetchAnalyticsData(); };
+    window.addEventListener('offline-data-updated', refreshAfterSync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('offline-data-updated', refreshAfterSync);
+    };
   }, [fetchAnalyticsData]);
 
   useEffect(() => {
@@ -214,81 +140,12 @@ export default function AnalyticsPanel() {
   }, [filteredInvoices, invoiceSearch]);
 
   const report = useMemo(() => {
-    const result = {
-      revenue: 0,
-      salesRevenue: 0,
-      costedSalesRevenue: 0,
-      collected: 0,
-      receivables: 0,
-      costOfGoods: 0,
-      invoiceExpenses: 0,
-      rentRevenue: 0,
-      missingCostCount: 0,
-      missingItemInvoiceCount: 0,
-      items: {},
-      months: {},
-    };
-
-    filteredInvoices.forEach((invoice) => {
-      const invoiceRevenue = Number(invoice.total_price || invoice.total_amount || 0);
-      result.revenue += invoiceRevenue;
-      const paid = Math.min(Math.max(Number(invoice.paid_amount || 0), 0), invoiceRevenue);
-      result.collected += paid;
-      result.receivables += Math.max(invoiceRevenue - paid, 0);
-
+    return summarizeInvoiceAnalytics(filteredInvoices, invoiceExpenses, (invoice) => {
       const invoiceDate = dateBasis === 'ceremony'
         ? (toISODate(invoice.ceremony_date) || toISODate(invoice.created_at))
         : toISODate(invoice.created_at);
-      const monthKey = invoiceDate ? moment(invoiceDate).locale('fa').format('jYYYY/jMM') : '';
-      if (monthKey) {
-        if (!result.months[monthKey]) result.months[monthKey] = { salesRevenue: 0, costedSalesRevenue: 0, costs: 0, net: 0 };
-      }
-
-      result.invoiceExpenses += sumInvoiceExpenses(getInvoiceExpenses(invoiceExpenses, invoice.id));
-
-      const invoiceItems = getInvoiceItems(invoice);
-      if (invoiceItems.length === 0) result.missingItemInvoiceCount += 1;
-      invoiceItems.forEach((item) => {
-        const name = String(item.title || item.item_name || item.name || 'خدمت نامشخص').trim();
-        const quantity = Math.max(Number(item.qty || item.quantity || item.requestedQuantity || 1), 0);
-        const price = getItemPrice(item);
-        const isRent = isRentItem(item);
-        const unitCost = getItemUnitCost(item, quantity);
-        const revenue = price * quantity;
-
-        if (isRent) result.rentRevenue += revenue;
-        else {
-          result.salesRevenue += revenue;
-          if (monthKey) result.months[monthKey].salesRevenue += revenue;
-          if (unitCost !== null) {
-            result.costedSalesRevenue += revenue;
-            if (monthKey) result.months[monthKey].costedSalesRevenue += revenue;
-            const cost = unitCost * quantity;
-            result.costOfGoods += cost;
-            if (monthKey) result.months[monthKey].costs += cost;
-          } else {
-            result.missingCostCount += 1;
-          }
-        }
-
-        const itemKey = `${isRent ? 'rent' : 'sale'}:${name}`;
-        if (!result.items[itemKey]) result.items[itemKey] = { key: itemKey, name, quantity: 0, revenue: 0, profit: 0, isRent, hasUnknownCost: false };
-        result.items[itemKey].quantity += quantity;
-        result.items[itemKey].revenue += revenue;
-        if (isRent) {
-          result.items[itemKey].profit += 0;
-        } else if (unitCost !== null) {
-          result.items[itemKey].profit += (price - unitCost) * quantity;
-        } else {
-          result.items[itemKey].hasUnknownCost = true;
-        }
-      });
+      return invoiceDate ? moment(invoiceDate).locale('fa').format('jYYYY/jMM') : '';
     });
-
-    Object.values(result.months).forEach((month) => {
-      month.net = month.costedSalesRevenue - month.costs;
-    });
-    return result;
   }, [dateBasis, filteredInvoices, invoiceExpenses]);
 
   const grossProfit = report.costedSalesRevenue - report.costOfGoods;
@@ -478,7 +335,7 @@ export default function AnalyticsPanel() {
                   </thead>
                   <tbody>
                     {searchedInvoices.map((invoice) => {
-                      const details = getInvoiceBreakdown(invoice, invoiceExpenses);
+                      const details = summarizeInvoiceBreakdown(invoice, invoiceExpenses);
                       const isExpanded = expandedInvoiceId === invoice.id;
                       return (
                         <React.Fragment key={invoice.id}>

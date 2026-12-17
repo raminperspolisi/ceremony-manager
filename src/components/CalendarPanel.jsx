@@ -42,7 +42,6 @@ export default function CalendarPanel({ organizationId }) {
   const [customers, setCustomers] = useState([]);
   const [customerSearch, setCustomerSearch] = useState("");
   const [isCustomerListOpen, setIsCustomerListOpen] = useState(false);
-  const [showForm, setShowForm] = useState(false);
   const [isDayModalOpen, setIsDayModalOpen] = useState(false);
   const [selectedEventForTasks, setSelectedEventForTasks] = useState(null);
   const [eventTasks, setEventTasks] = useState([]);
@@ -150,7 +149,8 @@ export default function CalendarPanel({ organizationId }) {
   }, [fetchEvents, fetchInvoices, fetchCustomers]);
 
   useEffect(() => {
-    refreshCalendarData();
+    const timer = window.setTimeout(() => { void refreshCalendarData(); }, 0);
+    return () => window.clearTimeout(timer);
   }, [refreshCalendarData]);
 
   useEffect(() => {
@@ -166,13 +166,12 @@ export default function CalendarPanel({ organizationId }) {
   }, [refreshCalendarData]);
 
   // کلیک روی تقویم گرافیکی برای انتخاب تاریخ فرم
-  const handleDayClick = useCallback((dayStr, hasEvents = false) => {
+  const handleDayClick = useCallback((dayStr) => {
     if (!dayStr) return;
     const normalized = normalizeJalaliDate(dayStr);
     if (!normalized) return;
     setSelectedDay(normalized);
     setEditingId(null);
-    setShowForm(!hasEvents);
     setForm((f) => ({
       ...f,
       event_date: formatPersianDigits(normalized),
@@ -225,7 +224,6 @@ export default function CalendarPanel({ organizationId }) {
       }
       if (res.error) throw res.error;
 
-      setShowForm(false);
       setEditingId(null);
       setForm(emptyForm);
       setCustomerSearch("");

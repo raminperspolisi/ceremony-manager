@@ -49,6 +49,8 @@ export default function OrganizationManagementPanel({
   const [inviteRole, setInviteRole] = useState('member');
   const [invitePermissions, setInvitePermissions] = useState(DEFAULT_PERMISSIONS);
   const [members, setMembers] = useState([]);
+  const [botStoreIdentifier, setBotStoreIdentifier] = useState('');
+  const [botAdminChatId, setBotAdminChatId] = useState('');
   const isAdmin = membership?.role === 'owner' || membership?.role === 'admin';
 
   useEffect(() => {
@@ -72,6 +74,24 @@ export default function OrganizationManagementPanel({
       void loadMembers();
     }
 
+    return () => { active = false; };
+  }, [organization?.id, isAdmin]);
+
+  useEffect(() => {
+    let active = true;
+    if (organization?.id && isAdmin) {
+      supabase.rpc('get_bot_store_config', {
+        p_organization_id: organization.id,
+      }).then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setErrorMessage(`دریافت تنظیمات فروشگاه تلگرام ناموفق بود: ${error.message}`);
+          return;
+        }
+        setBotStoreIdentifier(data?.store_identifier || '');
+        setBotAdminChatId(data?.admin_chat_id || '');
+      });
+    }
     return () => { active = false; };
   }, [organization?.id, isAdmin]);
 
@@ -110,6 +130,37 @@ export default function OrganizationManagementPanel({
       await onMembershipChanged();
     } catch (error) {
       setErrorMessage(`ذخیرهٔ نام فضای کاری ناموفق بود: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveBotStoreConfig = async (event) => {
+    event.preventDefault();
+    const storeIdentifier = botStoreIdentifier.trim().toLowerCase();
+    const adminChatId = botAdminChatId.trim();
+    if (!/^[a-z0-9][a-z0-9-]{2,31}$/.test(storeIdentifier)) {
+      setErrorMessage('شناسهٔ فروشگاه باید ۳ تا ۳۲ حرف کوچک انگلیسی، عدد یا خط تیره باشد.');
+      return;
+    }
+    if (!/^-?\d+$/.test(adminChatId)) {
+      setErrorMessage('شناسهٔ عددی گفت‌وگوی مدیر تلگرام را وارد کنید.');
+      return;
+    }
+    setBusy(true);
+    setErrorMessage('');
+    setFeedback('');
+    try {
+      const { error } = await supabase.rpc('configure_bot_store', {
+        p_organization_id: organization.id,
+        p_store_identifier: storeIdentifier,
+        p_admin_chat_id: adminChatId,
+      });
+      if (error) throw error;
+      setBotStoreIdentifier(storeIdentifier);
+      setFeedback('فروشگاه تلگرام این فضای کاری ذخیره شد. پیوند آن: /start ' + storeIdentifier);
+    } catch (error) {
+      setErrorMessage(`ذخیرهٔ فروشگاه تلگرام ناموفق بود: ${error.message}`);
     } finally {
       setBusy(false);
     }
@@ -290,6 +341,41 @@ export default function OrganizationManagementPanel({
 
       {isAdmin && (
         <>
+          <h4>فروشگاه تلگرام این فضای کاری</h4>
+          <p>یک شناسهٔ یکتا و شناسهٔ عددی گفت‌وگوی خصوصی مدیر ثبت کنید. مشتری با دستور ‎/start شناسه وارد کاتالوگ همین فضا می‌شود.</p>
+          <form className="organization-name-form" onSubmit={saveBotStoreConfig}>
+            <label className="organization-form-field">
+              شناسهٔ فروشگاه
+              <input
+                value={botStoreIdentifier}
+                onChange={(event) => setBotStoreIdentifier(event.target.value)}
+                minLength={3}
+                maxLength={32}
+                pattern="[a-z0-9][a-z0-9-]{2,31}"
+                placeholder="مثلاً azho-florist"
+                required
+                disabled={busy}
+                dir="ltr"
+              />
+            </label>
+            <label className="organization-form-field">
+              شناسهٔ عددی مدیر تلگرام
+              <input
+                value={botAdminChatId}
+                onChange={(event) => setBotAdminChatId(event.target.value)}
+                inputMode="numeric"
+                pattern="-?[0-9]+"
+                placeholder="مثلاً 123456789"
+                required
+                disabled={busy}
+                dir="ltr"
+              />
+            </label>
+            <button type="submit" disabled={busy}>
+              {busy ? 'در حال ذخیره…' : 'ذخیرهٔ فروشگاه تلگرام'}
+            </button>
+          </form>
+
           <h4>دعوت کاربر</h4>
           <p>برای حفظ امنیت، ارسال دعوت‌نامه از Edge Function سمت سرور انجام می‌شود؛ کلید Service Role در مرورگر قرار نمی‌گیرد.</p>
           <form className="organization-invite-form" onSubmit={inviteMember}>

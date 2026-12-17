@@ -270,7 +270,13 @@ export default function DashboardTaskNotebook({ organizationId }) {
 
   return (
     <>
-      <section className="home-metric-card home-metric-notebook" aria-labelledby="dashboard-task-notebook-title">
+      <section
+        className="home-metric-card home-metric-notebook"
+        aria-labelledby="dashboard-task-notebook-title"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) openNotebook();
+        }}
+      >
         <button
           type="button"
           className="home-notebook-summary"

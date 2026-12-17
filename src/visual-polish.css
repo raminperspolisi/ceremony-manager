@@ -210,6 +210,34 @@ body {
     border-radius: 0 !important;
   }
 
+  #root .app-header {
+    top: 0;
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+  }
+
+  #root .app-header .brand-title {
+    font-size: 12px;
+  }
+
+  #root .app-header .header-status {
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  #root .app-header .offline-status {
+    max-width: 96px;
+    font-size: 11px;
+  }
+
+  #root .app-header .profile-button::after {
+    font-size: 11px;
+  }
+
+  #root .sidebar {
+    padding-top: calc(108px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
   #root .main-content {
     padding-inline: 12px;
     padding-bottom: calc(104px + env(safe-area-inset-bottom));
@@ -246,6 +274,28 @@ body {
   #root .sms-auth-panel {
     min-height: 0;
     border-radius: 16px;
+  }
+}
+
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 900px) {
+    #root :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+      select,
+      textarea
+    ) {
+      font-size: 16px !important;
+    }
+  }
+
+  #root .panel-container :is(
+    table,
+    .table-responsive,
+    [class*="table-wrap"],
+    [class*="table-wrapper"]
+  ) {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
   }
 }
 

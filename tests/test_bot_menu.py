@@ -68,7 +68,7 @@ class BotMenuTests(unittest.TestCase):
         )
 
     def test_cart_has_clear_final_order_button(self):
-        carts["200"] = {"42": 1}
+        carts["initial:200"] = {"42": 1}
         products = [{"id": 42, "title": "گل‌آرایی", "price_level1": 1200000}]
 
         with patch("run_bot.send_message") as send:

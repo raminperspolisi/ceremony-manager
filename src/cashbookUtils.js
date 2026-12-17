@@ -1,4 +1,7 @@
 import moment from 'jalali-moment';
+import { getInvoiceSalesCost } from './invoiceFinancials.js';
+
+export { getInvoiceSalesCost } from './invoiceFinancials.js';
 
 export const EXPENSE_CATEGORIES = [
   'تدارکات',
@@ -68,31 +71,6 @@ export const calculateAccountBalances = (accounts, transactions) => {
     }
   }
   return balances;
-};
-
-const numberOrNull = (value) => {
-  if (value === null || value === undefined || value === '') return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-};
-
-export const getInvoiceSalesCost = (invoice) => {
-  const itemLists = [invoice?.items_data, invoice?.items_json, invoice?.items];
-  const items = itemLists.find((value) => Array.isArray(value) && value.length > 0)
-    || itemLists.find(Array.isArray)
-    || [];
-  return items.reduce((total, item) => {
-    if (['rent', 'اجاره', 'اجاره‌ای'].includes(item.item_type || item.type)) return total;
-    const quantity = Number(item.qty || item.quantity || item.requestedQuantity || 1);
-    if (!Number.isFinite(quantity) || quantity <= 0) return total;
-
-    const lineCost = numberOrNull(item.total_cost);
-    if (lineCost !== null && lineCost > 0) return total + lineCost;
-    const unitCost = [item.base_cost, item.cost, item.unit_cost]
-      .map(numberOrNull)
-      .find((cost) => cost !== null && cost > 0);
-    return unitCost === undefined ? total : total + unitCost * quantity;
-  }, 0);
 };
 
 export const getInvoiceIssueDate = (invoice) => String(

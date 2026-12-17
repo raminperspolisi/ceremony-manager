@@ -37,6 +37,29 @@ test('account balances apply income, expenses, and internal transfers correctly'
   assert.equal([...balances.values()].reduce((sum, balance) => sum + balance, 0), 1550);
 });
 
+test('full reversals offset the original account movement and period totals', () => {
+  const accounts = [
+    { id: 1, opening_balance: 1000 },
+    { id: 2, opening_balance: 200 },
+  ];
+  const transactions = [
+    { id: 1, transaction_type: 'income', account_id: 1, amount: 300, transaction_date: '2026-10-10' },
+    { id: 2, transaction_type: 'expense', account_id: 1, amount: 100, transaction_date: '2026-10-11' },
+    { id: 3, transaction_type: 'transfer', account_id: 1, transfer_to_account_id: 2, amount: 50, transaction_date: '2026-10-12' },
+    { id: 4, transaction_type: 'expense', account_id: 1, amount: 300, reversal_of_transaction_id: 1, transaction_date: '2026-10-13' },
+    { id: 5, transaction_type: 'income', account_id: 1, amount: 100, reversal_of_transaction_id: 2, transaction_date: '2026-10-13' },
+    { id: 6, transaction_type: 'transfer', account_id: 2, transfer_to_account_id: 1, amount: 50, reversal_of_transaction_id: 3, transaction_date: '2026-10-13' },
+  ];
+
+  const balances = calculateAccountBalances(accounts, transactions);
+  assert.equal(balances.get('1'), 1000);
+  assert.equal(balances.get('2'), 200);
+  assert.deepEqual(
+    summarizeCashTransactions(transactions, '2026-10-01', '2026-10-31'),
+    { income: 400, expenses: 400, transfers: 100 },
+  );
+});
+
 test('invoice payment status follows the amount already received', () => {
   assert.equal(getInvoicePaymentStatus(0, 100), 'unpaid');
   assert.equal(getInvoicePaymentStatus(0, 0), 'unpaid');
