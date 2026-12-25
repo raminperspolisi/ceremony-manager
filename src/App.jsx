@@ -42,6 +42,11 @@ const getInitialActiveSection = () => {
   const section = window.history.state?.[APP_SECTION_HISTORY_KEY];
   return typeof section === 'string' ? section : 'dashboard';
 };
+const hashAccessCode = async (value) => {
+  const normalized = value.trim().toUpperCase().replace(/[-\s]/g, '');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+};
 const getOrganizationLogoUrl = (organization) => {
   if (!organization?.id || !organization.logo_updated_at) return DEFAULT_LOGO_URL;
   const publicUrl = supabase.storage
@@ -236,6 +241,7 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [phone, _setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [accessCode, setAccessCode] = useState('');
   const [windowMode, setWindowMode] = useState('normal');
   const windowRestoreModeRef = useRef('normal');
   const [activeSection, setActiveSection] = useState(getInitialActiveSection);
@@ -484,15 +490,15 @@ export default function App() {
     try {
       const { data, error } = await supabase
         .from('organization_memberships')
-        .select('organization_id,user_id,role,section_permissions,organizations(id,name,is_initial,logo_updated_at)')
+        .select('organization_id,user_id,role,section_permissions,access_code_verified,organizations(id,name,is_initial,logo_updated_at)')
         .order('created_at', { ascending: true });
       if (error) throw error;
       const memberships = data || [];
       setOrganizationMemberships(memberships);
       const preferred = memberships.find((membership) => (
-        membership.organization_id === preferredOrganizationId
+        membership.organization_id === preferredOrganizationId && membership.access_code_verified
       ));
-      const selected = preferred || memberships[0] || null;
+      const selected = preferred || memberships.find((membership) => membership.access_code_verified) || memberships[0] || null;
       setActiveOrganizationId(selected?.organization_id || null);
       setOfflineOrganization(selected?.organization_id || null);
       return memberships;
@@ -1060,7 +1066,42 @@ export default function App() {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
+      const { data: memberships, error: membershipError } = await supabase
+        .from('organization_memberships')
+        .select('access_code_verified');
+      if (membershipError) throw membershipError;
+      if (!memberships?.length) {
+        await supabase.auth.signOut();
+        throw new Error('This account has not been invited to a workspace by an administrator.');
+      }
+      if (
+        !memberships.some((membership) => membership.access_code_verified)
+        || (accessCode.trim() && memberships.some((membership) => !membership.access_code_verified))
+      ) {
+        if (!accessCode.trim()) {
+          await supabase.auth.signOut();
+          throw new Error('Enter the one-time security code from your invitation.');
+        }
+        const { data: accepted, error: codeError } = await supabase.rpc('redeem_organization_access_code', {
+          p_code_hash: await hashAccessCode(accessCode),
+        });
+        if (codeError) throw codeError;
+        if (!accepted) {
+          await supabase.auth.signOut();
+          throw new Error('The security code is invalid, expired, or already used.');
+        }
+      }
+      const { data: approvedMemberships, error: approvedMembershipError } = await supabase
+        .from('organization_memberships')
+        .select('organization_id,user_id,role,section_permissions,access_code_verified,organizations(id,name,is_initial,logo_updated_at)')
+        .order('created_at', { ascending: true });
+      if (approvedMembershipError) throw approvedMembershipError;
+      const verifiedMemberships = (approvedMemberships || []).filter((membership) => membership.access_code_verified);
+      setOrganizationMemberships(approvedMemberships || []);
+      setActiveOrganizationId(verifiedMemberships[0]?.organization_id || null);
+      setOfflineOrganization(verifiedMemberships[0]?.organization_id || null);
       setPassword('');
+      setAccessCode('');
     } catch (error) {
       setAuthError('خطا در ورود: ' + error.message);
     } finally {
@@ -1084,11 +1125,66 @@ export default function App() {
       });
       if (error) throw error;
       setPassword('');
+      if (data.session) {
+        const { data: initialMemberships, error: initialMembershipError } = await supabase
+          .from('organization_memberships')
+          .select('access_code_verified');
+        if (initialMembershipError) throw initialMembershipError;
+        if (!initialMemberships?.length) {
+          await supabase.auth.signOut();
+          throw new Error('This account has not been invited to a workspace by an administrator.');
+        }
+        if (!initialMemberships.some((membership) => membership.access_code_verified)) {
+          if (!accessCode.trim()) {
+            await supabase.auth.signOut();
+            throw new Error('An invitation security code is required.');
+          }
+          const { data: accepted, error: codeError } = await supabase.rpc('redeem_organization_access_code', {
+            p_code_hash: await hashAccessCode(accessCode),
+          });
+          if (codeError) throw codeError;
+          if (!accepted) {
+            await supabase.auth.signOut();
+            throw new Error('The security code is invalid, expired, or already used.');
+          }
+        }
+        const { data: approvedMemberships, error: approvedMembershipError } = await supabase
+          .from('organization_memberships')
+          .select('organization_id,user_id,role,section_permissions,access_code_verified,organizations(id,name,is_initial,logo_updated_at)')
+          .order('created_at', { ascending: true });
+        if (approvedMembershipError) throw approvedMembershipError;
+        const verifiedMemberships = (approvedMemberships || []).filter((membership) => membership.access_code_verified);
+        setOrganizationMemberships(approvedMemberships || []);
+        setActiveOrganizationId(verifiedMemberships[0]?.organization_id || null);
+        setOfflineOrganization(verifiedMemberships[0]?.organization_id || null);
+        setAccessCode('');
+      }
       if (!data.session) {
         setAuthMessage('اگر این ایمیل قابل ثبت باشد، لینک تأیید برای آن ارسال می‌شود. پس از تأیید ایمیل وارد برنامه شوید.');
       }
     } catch (error) {
       setAuthError('خطا در ثبت‌نام: ' + error.message);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleRedeemAccessCode = async (event) => {
+    event.preventDefault();
+    setAuthLoading(true);
+    setAuthError('');
+    setAuthMessage('');
+    try {
+      const { data: accepted, error } = await supabase.rpc('redeem_organization_access_code', {
+        p_code_hash: await hashAccessCode(accessCode),
+      });
+      if (error) throw error;
+      if (!accepted) throw new Error('کد نامعتبر، منقضی یا قبلاً استفاده شده است.');
+      setAccessCode('');
+      await refreshOrganizationMemberships();
+      setAuthMessage('کد تأیید شد و دسترسی فعال شد.');
+    } catch (error) {
+      setAuthError(`تأیید کد انجام نشد: ${error.message}`);
     } finally {
       setAuthLoading(false);
     }
@@ -1377,6 +1473,8 @@ export default function App() {
         setEmail={setEmail}
         password={password}
         setPassword={setPassword}
+        accessCode={accessCode}
+        setAccessCode={setAccessCode}
         authLoading={authLoading}
         authError={authError}
         authMessage={authMessage}
@@ -1413,6 +1511,38 @@ export default function App() {
         >
           تلاش دوباره
         </button>
+        <button type="button" onClick={handleSignOut}>خروج</button>
+      </main>
+    );
+  }
+
+  if (!organizationMemberships.some((membership) => membership.access_code_verified)) {
+    return (
+      <main className="login-card" style={{ maxWidth: 620, margin: '10vh auto', padding: 24, direction: 'rtl' }}>
+        <h1>{organizationMemberships.length ? 'تأیید کد امنیتی لازم است' : 'دسترسی هنوز تأیید نشده است'}</h1>
+        {organizationMemberships.length ? (
+          <form onSubmit={handleRedeemAccessCode}>
+            <p>کد یک‌بارمصرفی را که مدیر برای شما فرستاده وارد کنید.</p>
+            {authError && <p role="alert">{authError}</p>}
+            {authMessage && <p role="status">{authMessage}</p>}
+            <label htmlFor="pending-access-code">کد امنیتی</label>
+            <input
+              id="pending-access-code"
+              type="text"
+              dir="ltr"
+              autoComplete="off"
+              minLength={12}
+              maxLength={16}
+              required
+              value={accessCode}
+              disabled={authLoading}
+              onChange={(event) => setAccessCode(event.target.value.toUpperCase())}
+            />
+            <button type="submit" disabled={authLoading}>{authLoading ? 'در حال بررسی…' : 'تأیید و ورود'}</button>
+          </form>
+        ) : (
+          <p>برای ورود به نرم‌افزار باید از مدیر دعوت‌نامه و کد امنیتی یک‌بارمصرف دریافت کنید.</p>
+        )}
         <button type="button" onClick={handleSignOut}>خروج</button>
       </main>
     );

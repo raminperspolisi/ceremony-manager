@@ -45,6 +45,7 @@ export default function OrganizationManagementPanel({
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [issuedAccessCode, setIssuedAccessCode] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('member');
   const [invitePermissions, setInvitePermissions] = useState(DEFAULT_PERMISSIONS);
@@ -60,7 +61,7 @@ export default function OrganizationManagementPanel({
         try {
           const { data, error } = await supabase
             .from('organization_memberships')
-            .select('user_id,email,role,section_permissions,created_at')
+            .select('user_id,email,role,section_permissions,access_code_verified,created_at')
             .eq('organization_id', organization.id)
             .order('created_at', { ascending: true });
           if (!active) return;
@@ -200,12 +201,50 @@ export default function OrganizationManagementPanel({
       setInviteEmail('');
       setInviteRole('member');
       setInvitePermissions(DEFAULT_PERMISSIONS);
-      setFeedback(data?.existing_user_added
-        ? 'کاربر موجود به فضای کاری اضافه شد و دسترسی‌ها اعمال شد.'
-        : 'دعوت‌نامه ارسال شد. پس از تأیید ایمیل، کاربر به این فضا اضافه می‌شود.');
+      setIssuedAccessCode(data?.access_code || '');
+      setFeedback(data?.email_sent
+        ? (data?.telegram_ready
+          ? 'ایمیل دعوت و کد ارسال شد؛ کاربر با پیوند داخل ایمیل می‌تواند همان کد را در گفت‌وگوی خصوصی تلگرام دریافت کند.'
+          : 'ایمیل دعوت و کد ارسال شد، اما نام کاربری ربات برای پیوند تلگرام تنظیم نشده است.')
+        : 'ارسال خودکار ایمیل انجام نشد؛ کد را از پایین بردارید و دستی به کاربر برسانید.');
       await onMembershipChanged();
     } catch (error) {
       setErrorMessage(`دعوت کاربر ناموفق بود: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reissueAccessCode = async (member) => {
+    setBusy(true);
+    setErrorMessage('');
+    setFeedback('');
+    try {
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.access_token) throw new Error('نشست ورود معتبر نیست؛ دوباره وارد شوید.');
+      const { data, error } = await supabase.functions.invoke('invite-organization-member', {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: {
+          organization_id: organization.id,
+          email: member.email,
+          role: member.role,
+          section_permissions: permissionValues(member.section_permissions),
+          reissue_user_id: member.user_id,
+        },
+      });
+      if (error) throw error;
+      setIssuedAccessCode(data?.access_code || '');
+      setFeedback(data?.email_sent
+        ? (data?.telegram_ready
+          ? 'کد قبلی باطل شد؛ کد تازه به ایمیل فرستاده شد و پیوند دریافت آن در تلگرام داخل ایمیل است.'
+          : 'کد قبلی باطل شد و کد تازه به ایمیل فرستاده شد؛ نام کاربری ربات برای تلگرام تنظیم نشده است.')
+        : 'کد تازه صادر شد، اما ایمیل ارسال نشد؛ کد را از پایین دستی برای کاربر بفرستید.');
+    } catch (error) {
+      setErrorMessage(`صدور دوبارهٔ کد انجام نشد: ${error.message}`);
     } finally {
       setBusy(false);
     }
@@ -422,11 +461,23 @@ export default function OrganizationManagementPanel({
           </form>
 
           <h4>اعضای فضای کاری</h4>
+          {issuedAccessCode && (
+            <div className="sms-auth-message sms-auth-success" role="status">
+              کد یک‌بارمصرف فقط یک‌بار نمایش داده می‌شود؛ آن را امن و خارج از این صفحه برای کاربر بفرستید.
+              <strong dir="ltr" style={{ display: 'block', marginTop: 8, userSelect: 'all' }}>{issuedAccessCode}</strong>
+            </div>
+          )}
           {members.map((member) => (
             <article key={member.user_id} className="organization-member">
               <header>
                 <strong>{member.email || member.user_id}</strong>
+                {!member.access_code_verified && <span>در انتظار تأیید کد</span>}
                 <span>{member.role === 'owner' ? 'مالک' : member.role === 'admin' ? 'مدیر' : 'کاربر'}</span>
+                {!member.access_code_verified && (
+                  <button type="button" disabled={busy} onClick={() => reissueAccessCode(member)}>
+                    صدور کد تازه
+                  </button>
+                )}
               </header>
               {member.role === 'member' && (
                 <>

@@ -990,6 +990,16 @@ def handle_start_message(message):
     chat_id = (message.get("chat") or {}).get("id")
     store_identifier = parts[1].strip() if len(parts) > 1 else None
     telegram_user_id = str((message.get("from") or {}).get("id") or "")
+    access_code_match = re.fullmatch(r"invite_([A-HJ-NP-Z2-9]{12})", store_identifier or "")
+    if access_code_match:
+        if (message.get("chat") or {}).get("type") != "private":
+            send_message(chat_id, "برای دریافت کد امنیتی، پیوند را در گفت‌وگوی خصوصی با ربات باز کنید.")
+            return True
+        send_message(
+            chat_id,
+            f"کد امنیتی ورود شما: {access_code_match.group(1)}\nاین کد یک‌بارمصرف است؛ آن را با دیگران به اشتراک نگذارید.",
+        )
+        return True
     if store_identifier:
         try:
             store = get_bot_store(store_identifier)

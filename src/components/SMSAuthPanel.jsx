@@ -15,6 +15,8 @@ export default function SMSAuthPanel({
   setEmail,
   password,
   setPassword,
+  accessCode = '',
+  setAccessCode = () => {},
   authLoading = false,
   authError: emailAuthError = '',
   authMessage: emailAuthMessage = '',
@@ -32,9 +34,13 @@ export default function SMSAuthPanel({
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authMessage, setAuthMessage] = useState('');
-  const [useEmailAuth, setUseEmailAuth] = useState(false);
+  const [useEmailAuth, setUseEmailAuth] = useState(true);
 
   const resendTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (isSignUp) setUseEmailAuth(true);
+  }, [isSignUp]);
 
   const clearAuthMessages = useCallback(() => {
     setAuthError('');
@@ -262,6 +268,20 @@ export default function SMSAuthPanel({
                 disabled={authLoading}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <label htmlFor="email-auth-access-code">کد امنیتی دعوت {isSignUp ? '' : '(برای اولین ورود)'}</label>
+              <input
+                id="email-auth-access-code"
+                type="text"
+                autoComplete="off"
+                inputMode="text"
+                minLength={12}
+                maxLength={16}
+                required={isSignUp && email.trim().toLowerCase() !== 'aliheydariramin@gmail.com'}
+                value={accessCode}
+                disabled={authLoading}
+                onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
+              />
+              <div className="sms-auth-hint">این کد را مدیر برای شما صادر کرده است و فقط یک‌بار قابل استفاده است.</div>
               <button className="sms-auth-primary" type="submit" disabled={authLoading}>
                 {authLoading ? 'لطفاً صبر کنید…' : isSignUp ? 'ثبت‌نام با ایمیل' : 'ورود با ایمیل'}
                 <span aria-hidden="true">←</span>
@@ -360,17 +380,6 @@ export default function SMSAuthPanel({
                 {isSignUp
                   ? `حساب دارید؟ ورود با ${useEmailAuth ? 'ایمیل' : 'موبایل'}`
                   : `حساب ندارید؟ ثبت‌نام با ${useEmailAuth ? 'ایمیل' : 'موبایل'}`}
-              </button>
-              <div className="sms-auth-divider"><span>یا</span></div>
-              <button
-                className="sms-auth-secondary"
-                type="button"
-                disabled={loading || authLoading}
-                onClick={useEmailAuth ? handleSwitchToPhone : handleSwitchToEmail}
-              >
-                {useEmailAuth
-                  ? isSignUp ? 'ثبت‌نام با شماره موبایل' : 'ورود با شماره موبایل'
-                  : isSignUp ? 'ثبت‌نام با ایمیل' : 'ورود با ایمیل'}
               </button>
             </div>
           )}

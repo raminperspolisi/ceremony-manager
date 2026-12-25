@@ -1,1 +1,9 @@
 project_id = "ceremony-manager"
+
+[auth.email.template.invite]
+subject = "دعوت به نرم‌افزار مدیریت مراسم"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.magic_link]
+subject = "کد ورود و دعوت به نرم‌افزار مدیریت مراسم"
+content_path = "./supabase/templates/magic_link.html"

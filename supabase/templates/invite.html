@@ -1,0 +1,13 @@
+<div dir="rtl" style="font-family:Arial,sans-serif;line-height:1.9;color:#172033;max-width:560px;margin:0 auto">
+  <h2>دعوت به نرم‌افزار مدیریت مراسم</h2>
+  <p>شما برای دسترسی به یک فضای کاری دعوت شده‌اید. برای پذیرش دعوت، پیوند زیر را باز کنید:</p>
+  <p><a href="{{ .ConfirmationURL }}">پذیرش دعوت و ورود</a></p>
+  <p>کد امنیتی یک‌بارمصرف شما:</p>
+  <p dir="ltr" style="font-size:24px;font-weight:bold;letter-spacing:3px">{{ .Data.access_code }}</p>
+  {{ if .Data.telegram_bot_username }}
+  <p><a href="https://t.me/{{ .Data.telegram_bot_username }}?start=invite_{{ .Data.access_code }}">دریافت همین کد در تلگرام</a></p>
+  <p>پس از بازکردن پیوند، ربات را Start کنید تا کد را در گفت‌وگوی خصوصی تلگرام برایتان بفرستد.</p>
+  {{ end }}
+  <p>این کد تا ۷ روز معتبر است. آن را با دیگران به اشتراک نگذارید.</p>
+  <p>اگر انتظار این دعوت را نداشتید، این پیام را نادیده بگیرید.</p>
+</div>

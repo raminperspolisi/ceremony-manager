@@ -28,6 +28,17 @@ const response = (status: number, body: Record<string, unknown>) => new Response
   },
 );
 
+const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const createAccessCode = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(bytes, (byte) => codeAlphabet[byte % codeAlphabet.length]).join('');
+};
+const hashAccessCode = async (value: string) => {
+  const bytes = new TextEncoder().encode(value.trim().toUpperCase().replace(/[-\s]/g, ''));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return response(405, { error: 'Method not allowed.' });
@@ -67,6 +78,7 @@ Deno.serve(async (request) => {
       email?: unknown;
       section_permissions?: unknown;
       role?: unknown;
+      reissue_user_id?: unknown;
     };
     try {
       const body: unknown = await request.json();
@@ -85,6 +97,7 @@ Deno.serve(async (request) => {
       ? payload.email.trim().toLowerCase()
       : '';
     const sectionPermissions = payload.section_permissions;
+    const reissueUserId = typeof payload.reissue_user_id === 'string' ? payload.reissue_user_id : '';
     const requestedRole = payload.role === undefined ? 'member' : payload.role;
     if (
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(organizationId)
@@ -116,7 +129,7 @@ Deno.serve(async (request) => {
 
     const { data: actorMembership, error: membershipError } = await adminClient
       .from('organization_memberships')
-      .select('role')
+      .select('role,access_code_verified')
       .eq('organization_id', organizationId)
       .eq('user_id', userData.user.id)
       .maybeSingle();
@@ -124,16 +137,21 @@ Deno.serve(async (request) => {
       console.error('Could not verify invitation administrator:', membershipError.message);
       return response(500, { error: 'Could not verify organization administrator access.' });
     }
-    if (!actorMembership || !['owner', 'admin'].includes(actorMembership.role)) {
+    if (!actorMembership || !actorMembership.access_code_verified || !['owner', 'admin'].includes(actorMembership.role)) {
       return response(403, { error: 'Organization administrator access is required.' });
     }
     if (role === 'admin' && actorMembership.role !== 'owner') {
       return response(403, { error: 'Only the organization owner can invite an administrator.' });
     }
 
+    const redirectTo = Deno.env.get('INVITE_REDIRECT_URL');
+    const rawTelegramBotUsername = (Deno.env.get('TELEGRAM_BOT_USERNAME') || '').trim().replace(/^@/, '');
+    const telegramBotUsername = /^[A-Za-z0-9_]{5,32}$/.test(rawTelegramBotUsername)
+      ? rawTelegramBotUsername
+      : '';
     const { data: existingMembership, error: existingMembershipError } = await adminClient
       .from('organization_memberships')
-      .select('user_id')
+      .select('user_id,access_code_verified')
       .eq('organization_id', organizationId)
       .eq('email', email)
       .maybeSingle();
@@ -142,17 +160,87 @@ Deno.serve(async (request) => {
       return response(500, { error: 'Could not verify the current organization membership.' });
     }
     if (existingMembership) {
+      if (reissueUserId === existingMembership.user_id && !existingMembership.access_code_verified) {
+        const accessCode = createAccessCode();
+        const accessCodeHash = await hashAccessCode(accessCode);
+        const { error: codeInsertError } = await adminClient
+          .from('organization_access_codes')
+          .insert({
+            code_hash: accessCodeHash,
+            organization_id: organizationId,
+            user_id: existingMembership.user_id,
+            email,
+            created_by: userData.user.id,
+          });
+        if (codeInsertError) {
+          console.error('Could not reissue organization access code:', codeInsertError.message);
+          return response(500, { error: 'Could not create a replacement security code.' });
+        }
+        const { error: oldCodeError } = await adminClient
+          .from('organization_access_codes')
+          .delete()
+          .eq('organization_id', organizationId)
+          .eq('user_id', existingMembership.user_id)
+          .neq('code_hash', accessCodeHash)
+          .is('redeemed_at', null);
+        if (oldCodeError) {
+          console.error('Could not invalidate previous organization access codes:', oldCodeError.message);
+          return response(500, { error: 'A new code was created, but an older code could not be revoked.' });
+        }
+        const { data: targetUserData, error: targetUserError } = await adminClient.auth.admin.getUserById(existingMembership.user_id);
+        if (targetUserError || !targetUserData.user) {
+          console.error('Could not update access-code email metadata:', targetUserError?.message || 'User not found.');
+          return response(200, { reissued: true, email_sent: false, access_code: accessCode });
+        }
+        const { error: metadataError } = await adminClient.auth.admin.updateUserById(existingMembership.user_id, {
+          user_metadata: {
+            ...(targetUserData.user.user_metadata || {}),
+            organization_id: organizationId,
+            access_code: accessCode,
+            telegram_bot_username: telegramBotUsername,
+          },
+        });
+        if (metadataError) {
+          console.error('Could not update access-code email metadata:', metadataError.message);
+          return response(200, { reissued: true, email_sent: false, access_code: accessCode });
+        }
+        const mailerClient = createClient(supabaseUrl, anonKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        });
+        const { error: emailError } = await mailerClient.auth.signInWithOtp({
+          email,
+          options: {
+            shouldCreateUser: false,
+            ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
+          },
+        });
+        if (emailError) console.error('Could not email replacement access code:', emailError.message);
+        return response(200, {
+          reissued: true,
+          email_sent: !emailError,
+          telegram_ready: Boolean(telegramBotUsername),
+          access_code: accessCode,
+        });
+      }
       return response(409, { error: 'This email is already a member of the organization.' });
     }
+    if (reissueUserId) {
+      return response(404, { error: 'The pending organization invitation was not found.' });
+    }
 
-    const redirectTo = Deno.env.get('INVITE_REDIRECT_URL');
+    const accessCode = createAccessCode();
+    const accessCodeHash = await hashAccessCode(accessCode);
     const inviteOptions = {
-      data: { organization_id: organizationId },
+      data: {
+        organization_id: organizationId,
+        access_code: accessCode,
+        telegram_bot_username: telegramBotUsername,
+      },
       ...(redirectTo ? { redirectTo } : {}),
     };
     const { data: inviteData, error: inviteError } = await adminClient.auth.admin
       .inviteUserByEmail(email, inviteOptions);
-    let invitedUser = inviteData.user;
+    let invitedUser = inviteData?.user || null;
     let existingUserAdded = false;
     if (
       inviteError
@@ -187,6 +275,7 @@ Deno.serve(async (request) => {
         role,
         section_permissions: normalizedPermissions,
         invited_by: userData.user.id,
+        access_code_verified: false,
       });
     if (insertError) {
       console.error('Invitation was sent but membership creation failed:', insertError.message);
@@ -198,10 +287,66 @@ Deno.serve(async (request) => {
       });
     }
 
+    const { error: accessCodeError } = await adminClient
+      .from('organization_access_codes')
+      .insert({
+        code_hash: accessCodeHash,
+        organization_id: organizationId,
+        user_id: invitedUser.id,
+        email,
+        created_by: userData.user.id,
+      });
+    if (accessCodeError) {
+      console.error('Could not save organization access code:', accessCodeError.message);
+      await adminClient
+        .from('organization_memberships')
+        .delete()
+        .eq('organization_id', organizationId)
+        .eq('user_id', invitedUser.id)
+        .eq('access_code_verified', false);
+      return response(500, { error: 'The invitation was sent, but its access code could not be created. Please retry the invitation.' });
+    }
+
+    let accessCodeEmailSent = !existingUserAdded;
+    if (existingUserAdded) {
+      const { data: targetUserData, error: targetUserError } = await adminClient.auth.admin.getUserById(invitedUser.id);
+      if (!targetUserError && targetUserData.user) {
+        const { error: metadataError } = await adminClient.auth.admin.updateUserById(invitedUser.id, {
+          user_metadata: {
+            ...(targetUserData.user.user_metadata || {}),
+            organization_id: organizationId,
+            access_code: accessCode,
+            telegram_bot_username: telegramBotUsername,
+          },
+        });
+        if (!metadataError) {
+          const mailerClient = createClient(supabaseUrl, anonKey, {
+            auth: { autoRefreshToken: false, persistSession: false },
+          });
+          const { error: emailError } = await mailerClient.auth.signInWithOtp({
+            email,
+            options: {
+              shouldCreateUser: false,
+              ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
+            },
+          });
+          accessCodeEmailSent = !emailError;
+          if (emailError) console.error('Could not email organization access code:', emailError.message);
+        } else {
+          console.error('Could not update access-code email metadata:', metadataError.message);
+        }
+      } else {
+        console.error('Could not prepare access-code email:', targetUserError?.message || 'User not found.');
+      }
+    }
+
     return response(200, {
       invited: !existingUserAdded,
       existing_user_added: existingUserAdded,
       role,
+      access_code: accessCode,
+      email_sent: accessCodeEmailSent,
+      telegram_ready: Boolean(telegramBotUsername),
     });
   } catch (error) {
     console.error('Organization invitation failed:', error instanceof Error ? error.message : error);
