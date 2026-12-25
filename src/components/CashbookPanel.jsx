@@ -63,6 +63,7 @@ const newTransactionForm = () => ({
   description: '',
   reference_number: '',
   receipt_note: '',
+  personnel_id: '',
   transaction_date: todayJalali(),
 });
 
@@ -71,6 +72,7 @@ export default function CashbookPanel() {
   const [transactions, setTransactions] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [events, setEvents] = useState([]);
+  const [personnel, setPersonnel] = useState([]);
   const [invoiceExpenseTransactionIds, setInvoiceExpenseTransactionIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -179,12 +181,13 @@ export default function CashbookPanel() {
 
   const refreshData = async () => {
     setLoading(true);
-    const [accountResult, transactionResult, invoiceResult, eventResult, invoiceExpenseResult] = await Promise.all([
+    const [accountResult, transactionResult, invoiceResult, eventResult, invoiceExpenseResult, personnelResult] = await Promise.all([
       readTable('financial_accounts', { orderBy: 'id', ascending: false }),
       readAllRows('cash_transactions', 'transaction_date'),
       readAllRows('invoices', 'created_at'),
       readAllRows('events', 'event_date'),
       readAllRows('invoice_expenses', 'expense_date'),
+      readAllRows('business_contacts', 'last_name'),
     ]);
     const failures = [
       accountResult.error && `حساب‌ها: ${accountResult.error.message}`,
@@ -204,6 +207,7 @@ export default function CashbookPanel() {
         .filter((id) => id !== null && id !== undefined)
         .map(String)));
     }
+    if (!personnelResult.error) setPersonnel((personnelResult.data || []).filter((person) => person.is_personnel));
     setLoading(false);
   };
 
@@ -256,6 +260,8 @@ export default function CashbookPanel() {
       transaction.category,
       transaction.reference_number,
       transaction.receipt_note,
+      personnel.find((person) => String(person.id) === String(transaction.personnel_id))?.first_name,
+      personnel.find((person) => String(person.id) === String(transaction.personnel_id))?.last_name,
       accounts.find((account) => String(account.id) === String(transaction.account_id))?.account_name,
       invoices.find((invoice) => String(invoice.id) === String(transaction.invoice_id))?.customer_name,
       transaction.invoice_id,
@@ -391,6 +397,7 @@ export default function CashbookPanel() {
       description: transactionForm.description.trim(),
       reference_number: transactionForm.reference_number.trim(),
       receipt_note: transactionForm.receipt_note.trim(),
+      personnel_id: transactionForm.transaction_type === 'expense' ? transactionForm.personnel_id || null : null,
       category: transactionForm.transaction_type === 'expense' ? transactionForm.category : null,
     };
     const balanceAfterUndoingEdit = (accountId) => {
@@ -462,6 +469,13 @@ export default function CashbookPanel() {
       ? await editCashTransaction(editingTransaction.id, transaction, editReason.trim())
       : await recordCashTransaction(transaction);
     setBusy(false);
+    const savedTransactionId = result.data?.transaction?.id || result.data?.id || editingTransaction?.id;
+    if (!result.error && savedTransactionId) {
+      const personnelResult = await updateRows('cash_transactions', {
+        personnel_id: transaction.personnel_id || null,
+      }, [{ column: 'id', operator: 'eq', value: savedTransactionId }]);
+      if (personnelResult.error) setErrorMessage(`گردش ثبت شد اما اتصال کارت پرسنلی ناموفق بود: ${personnelResult.error.message}`);
+    }
     if (result.error) {
       setErrorMessage(`${editingTransaction ? 'اصلاح گردش مالی' : 'ثبت گردش مالی'} ناموفق بود: ${result.error.message}`);
       return;
@@ -493,6 +507,7 @@ export default function CashbookPanel() {
       description: transaction.description || '',
       reference_number: transaction.reference_number || '',
       receipt_note: transaction.receipt_note || '',
+      personnel_id: String(transaction.personnel_id || ''),
       transaction_date: formatJalaliDate(transaction.transaction_date),
     });
     setTransactionModalOpen(true);
@@ -1030,6 +1045,16 @@ export default function CashbookPanel() {
                 </select>
               </label>
             )}
+            {transactionForm.transaction_type === 'expense' && (
+              <label>
+                کارت پرسنلی / پرداخت به
+                <select value={transactionForm.personnel_id} onChange={(event) => setTransactionForm((current) => ({ ...current, personnel_id: event.target.value }))}>
+                  <option value="">بدون اتصال به پرسنل</option>
+                  {personnel.map((person) => <option key={person.id} value={person.id}>{person.first_name} {person.last_name}{person.job_title ? ` · ${person.job_title}` : ''}{person.personnel_code ? ` · ${person.personnel_code}` : ''}</option>)}
+                </select>
+                <small className="cashbook-sensitive-note">با انتخاب کارت، نام عضو در سوابق پرداخت حقوق ثبت می‌شود.</small>
+              </label>
+            )}
             {transactionForm.transaction_type === 'income' && !editingTransaction && (
               <label>
                 دریافت بابت فاکتور (اختیاری)
@@ -1179,6 +1204,7 @@ export default function CashbookPanel() {
                   const destinationAccount = accounts.find((account) => String(account.id) === String(transaction.transfer_to_account_id));
                   const invoice = invoices.find((item) => String(item.id) === String(transaction.invoice_id));
                   const linkedEvent = events.find((item) => String(item.id) === String(transaction.event_id));
+                  const linkedPersonnel = personnel.find((item) => String(item.id) === String(transaction.personnel_id));
                   const isInvoiceExpenseTransaction = invoiceExpenseTransactionIds.has(String(transaction.id));
                   const baseTypeLabel = TRANSACTION_TYPES.find((type) => type.value === transaction.transaction_type)?.label || transaction.transaction_type;
                   const typeLabel = transaction.reversal_of_transaction_id
@@ -1191,7 +1217,10 @@ export default function CashbookPanel() {
                       <td>{transaction.transaction_type === 'transfer'
                         ? `${sourceAccount?.account_name || 'حساب'} ← ${destinationAccount?.account_name || 'حساب'}`
                         : sourceAccount?.account_name || 'حساب حذف‌شده'}</td>
-                      <td>{transaction.category || (invoice ? `فاکتور #${invoiceDisplayNumber(invoice)}` : '—')}</td>
+                      <td>
+                        {linkedPersonnel && <span className="cashbook-personnel-label">{linkedPersonnel.first_name} {linkedPersonnel.last_name}</span>}
+                        {transaction.category || (invoice ? `فاکتور #${invoiceDisplayNumber(invoice)}` : '—')}
+                      </td>
                       <td>
                         {transaction.transaction_type === 'transfer' || transaction.invoice_id || isInvoiceExpenseTransaction ? (
                           linkedEvent?.customer_name || (transaction.invoice_id || isInvoiceExpenseTransaction ? 'از روی فاکتور' : '—')

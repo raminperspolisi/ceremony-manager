@@ -1,0 +1,266 @@
+.personnel-panel {
+  display: grid;
+  gap: 16px;
+  color: #233548;
+}
+
+.personnel-header,
+.personnel-detail-header,
+.personnel-payments-heading,
+.personnel-payment-row,
+.personnel-toolbar,
+.personnel-detail-actions,
+.personnel-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.personnel-header {
+  padding: 22px 24px;
+  border: 1px solid #dfece7;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #f3fbf7, #fff 75%);
+}
+
+.personnel-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.personnel-header-actions > button:not(.personnel-primary) {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #cfe2d9;
+  border-radius: 9px;
+  background: #fff;
+  color: #19745d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+.personnel-header-actions > button:disabled { cursor: not-allowed; opacity: .5; }
+
+.personnel-header span,
+.personnel-detail-header > div > span {
+  color: #32816b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.personnel-header h2,
+.personnel-detail-header h3 {
+  margin: 3px 0;
+}
+
+.personnel-header p,
+.personnel-detail-header p {
+  margin: 0;
+  color: #718196;
+  font-size: 12px;
+}
+
+.personnel-primary,
+.personnel-payments-heading button {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #19745d;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.personnel-primary:disabled,
+.personnel-payments-heading button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.personnel-toolbar input,
+.personnel-dialog input,
+.personnel-dialog select,
+.personnel-dialog textarea {
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid #dce4e9;
+  border-radius: 9px;
+  background: #fff;
+  color: #233548;
+  font: inherit;
+  font-size: 12px;
+}
+
+.personnel-toolbar input { width: min(100%, 430px); }
+.personnel-toolbar span { color: #718196; font-size: 11px; }
+
+.personnel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 14px;
+}
+
+.personnel-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 104px;
+  padding: 16px;
+  border: 1px solid #dce8df;
+  border-radius: 16px;
+  background: #fff;
+  color: #233548;
+  cursor: pointer;
+  text-align: right;
+  font: inherit;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.personnel-card:hover {
+  transform: translateY(-2px);
+  border-color: #9dcdb8;
+  box-shadow: 0 8px 20px rgb(32 62 47 / 8%);
+}
+
+.personnel-avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e6f6ed;
+  color: #19745d;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.personnel-card-copy { display: grid; gap: 3px; }
+.personnel-card-copy strong { font-size: 14px; }
+.personnel-card-copy small { color: #718196; font-size: 11px; }
+.personnel-card-arrow { grid-column: 2; color: #32816b; font-size: 11px; }
+
+.personnel-error {
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fff1f2;
+  color: #a11b31;
+  font-size: 12px;
+}
+
+.personnel-empty { margin: 0; padding: 14px; color: #718196; font-size: 12px; }
+
+.personnel-backdrop {
+  position: fixed;
+  z-index: 1350;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 20px 12px;
+  background: rgb(15 23 42 / 58%);
+  backdrop-filter: blur(5px);
+}
+
+.personnel-detail,
+.personnel-dialog {
+  display: grid;
+  gap: 18px;
+  width: min(760px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid #dfe7ed;
+  border-radius: 18px;
+  background: #fff;
+  color: #233548;
+  box-shadow: 0 20px 60px rgb(15 23 42 / 20%);
+}
+
+.personnel-detail-header { align-items: flex-start; }
+.personnel-detail-header > button { border: 0; background: transparent; color: #526477; cursor: pointer; font-size: 25px; }
+.personnel-detail-actions { justify-content: flex-start; flex-wrap: wrap; }
+.personnel-detail-actions > button:not(.personnel-primary),
+.personnel-payment-row > button,
+.personnel-dialog-actions > button:not(.personnel-primary) {
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid #dce4e9;
+  border-radius: 9px;
+  background: #fff;
+  color: #526477;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+.personnel-detail-actions .personnel-danger { color: #a11b31 !important; }
+
+.personnel-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.personnel-info-grid > div {
+  padding: 12px;
+  border: 1px solid #edf1f3;
+  border-radius: 10px;
+  background: #fbfcfc;
+}
+
+.personnel-info-grid dt { color: #718196; font-size: 10px; }
+.personnel-info-grid dd { margin: 4px 0 0; color: #233548; font-size: 12px; white-space: pre-wrap; }
+.personnel-info-notes { grid-column: 1 / -1; }
+
+.personnel-payments { display: grid; gap: 10px; }
+.personnel-payments-heading h4 { margin: 0; font-size: 14px; }
+.personnel-payments-heading small { color: #718196; font-size: 10px; }
+.personnel-payment-list { display: grid; gap: 8px; }
+.personnel-payment-row { padding: 12px; border: 1px solid #edf1f3; border-radius: 11px; }
+.personnel-payment-row > div { display: grid; gap: 3px; }
+.personnel-payment-row strong { font-size: 12px; }
+.personnel-payment-row span { color: #19745d; font-size: 12px; font-weight: 700; }
+.personnel-payment-row small { color: #718196; font-size: 10px; }
+
+.personnel-dialog { width: min(620px, 100%); }
+.personnel-contact-picker > p { margin: 0; color: #718196; font-size: 11px; }
+.personnel-contact-option {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 11px 12px;
+  border: 1px solid #e3ebe6;
+  border-radius: 10px;
+  background: #fbfdfb;
+  color: #233548;
+  cursor: pointer;
+  text-align: right;
+  font: inherit;
+}
+.personnel-contact-option span { color: #718196; font-size: 10px; }
+.personnel-contact-option b { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: #19745d; font-size: 10px; }
+.personnel-dialog h3 { margin: 0; font-size: 16px; }
+.personnel-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.personnel-form-grid > label { display: grid; align-content: start; gap: 6px; color: #46596c; font-size: 11px; font-weight: 700; }
+.personnel-form-grid > label > input,
+.personnel-form-grid > label > select,
+.personnel-form-grid > label > textarea,
+.personnel-form-grid .persian-date-input { width: 100%; }
+.personnel-notes-field { grid-column: 1 / -1; }
+.personnel-dialog-actions { justify-content: flex-start; }
+
+@media (max-width: 600px) {
+  .personnel-header { align-items: flex-start; padding: 16px; }
+  .personnel-header h2 { font-size: 17px; }
+  .personnel-header p { max-width: 240px; }
+  .personnel-header > .personnel-primary { padding-inline: 10px; white-space: nowrap; }
+  .personnel-backdrop { align-items: end; padding: 0; }
+  .personnel-detail, .personnel-dialog { width: 100%; max-height: 94dvh; border-radius: 16px 16px 0 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+  .personnel-form-grid { grid-template-columns: 1fr; }
+  .personnel-info-grid { grid-template-columns: 1fr 1fr; }
+  .personnel-payment-row { align-items: flex-start; }
+}

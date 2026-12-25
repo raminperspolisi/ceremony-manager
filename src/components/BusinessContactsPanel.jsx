@@ -20,6 +20,9 @@ const INITIAL_FORM = {
   business_card_path: '',
   personal_photo_path: '',
   notes: '',
+  is_personnel: false,
+  job_title: '',
+  personnel_code: '',
 };
 
 const searchableText = (contact) => [
@@ -31,6 +34,8 @@ const searchableText = (contact) => [
   contact.instagram_id,
   contact.telegram_id,
   contact.notes,
+  contact.job_title,
+  contact.personnel_code,
 ].join(' ').toLocaleLowerCase('fa-IR');
 
 function safeSocialUrl(value, platform) {
@@ -109,7 +114,8 @@ export default function BusinessContactsPanel({ organizationId }) {
 
   const filteredContacts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fa-IR');
-    return query ? contacts.filter((contact) => searchableText(contact).includes(query)) : contacts;
+    const nonPersonnel = contacts.filter((contact) => !contact.is_personnel);
+    return query ? nonPersonnel.filter((contact) => searchableText(contact).includes(query)) : nonPersonnel;
   }, [contacts, search]);
 
   const resetForm = useCallback(() => {
@@ -247,6 +253,9 @@ export default function BusinessContactsPanel({ organizationId }) {
         business_card_path: businessCardPath,
         personal_photo_path: personalPhotoPath,
         notes: trimBusinessContactText(form.notes) || null,
+        is_personnel: Boolean(form.is_personnel),
+        job_title: trimBusinessContactText(form.job_title) || null,
+        personnel_code: trimBusinessContactText(form.personnel_code) || null,
       };
 
       const result = editingId
@@ -337,6 +346,11 @@ export default function BusinessContactsPanel({ organizationId }) {
             <button type="button" onClick={resetForm} disabled={saving} aria-label="بستن فرم">×</button>
           </div>
           <fieldset className="business-contact-fields" disabled={saving}>
+            <label className="business-contact-personnel-toggle"><input type="checkbox" checked={Boolean(form.is_personnel)} onChange={(event) => setForm((current) => ({ ...current, is_personnel: event.target.checked }))} /> این فرد عضو مجموعه است</label>
+            {form.is_personnel && <>
+              <label>سمت در مجموعه<input value={form.job_title || ''} onChange={(event) => setForm((current) => ({ ...current, job_title: event.target.value }))} maxLength={160} placeholder="مثلاً مدیر اجرا یا تصویربردار" /></label>
+              <label>کد پرسنلی<input dir="ltr" value={form.personnel_code || ''} onChange={(event) => setForm((current) => ({ ...current, personnel_code: event.target.value }))} maxLength={40} placeholder="مثلاً AZ-001" /></label>
+            </>}
             <label>نام<input autoFocus value={form.first_name} onChange={(event) => setForm((current) => ({ ...current, first_name: event.target.value }))} maxLength={100} required /></label>
             <label>نام خانوادگی<input value={form.last_name} onChange={(event) => setForm((current) => ({ ...current, last_name: event.target.value }))} maxLength={100} required /></label>
             <label>نام مجموعه<input value={form.company_name || ''} onChange={(event) => setForm((current) => ({ ...current, company_name: event.target.value }))} maxLength={160} /></label>
@@ -385,7 +399,7 @@ export default function BusinessContactsPanel({ organizationId }) {
           <span className="sr-only">جستجوی مخاطبان کاری</span>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جستجو در نام، مجموعه یا حوزهٔ فعالیت…" />
         </label>
-        <span>{contacts.length} مخاطب</span>
+        <span>{filteredContacts.length.toLocaleString('fa-IR')} مخاطب کاری</span>
       </div>
 
       {loading ? (
@@ -414,6 +428,7 @@ export default function BusinessContactsPanel({ organizationId }) {
                   <div className="business-contact-name">
                     <h3>{fullName}</h3>
                     {contact.company_name && <p>{contact.company_name}</p>}
+                    {contact.is_personnel && <span className="business-contact-personnel-badge">{contact.job_title || 'عضو مجموعه'}{contact.personnel_code ? ` · ${contact.personnel_code}` : ''}</span>}
                   </div>
                   <div className="business-contact-actions">
                     <button type="button" onClick={() => openEditContactForm(contact)} aria-label={`ویرایش ${fullName}`}>ویرایش</button>

@@ -153,6 +153,36 @@
   font-weight: 700;
 }
 
+.business-contact-personnel-toggle {
+  grid-column: 1 / -1;
+  display: flex !important;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px !important;
+  padding: 10px 12px;
+  border: 1px solid #cce8dc;
+  border-radius: 10px;
+  background: #f2fbf6;
+  color: #19745d !important;
+}
+
+.business-contact-personnel-toggle input {
+  width: 16px;
+  accent-color: #19745d;
+}
+
+.business-contact-personnel-badge {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #e6f6ed;
+  color: #19745d;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .business-contact-fields input,
 .business-contact-fields textarea,
 .business-contacts-toolbar input {

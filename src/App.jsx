@@ -15,6 +15,7 @@ import BackupPanel from './components/BackupPanel';
 import CashbookPanel from './components/CashbookPanel';
 import DashboardPanel from './components/DashboardPanel';
 import BusinessContactsPanel from './components/BusinessContactsPanel';
+import PersonnelPanel from './components/PersonnelPanel';
 import BotOrdersPanel from './components/BotOrdersPanel';
 import OrganizationManagementPanel from './components/OrganizationManagementPanel';
 import { useToast } from './components/useToast';
@@ -70,6 +71,7 @@ const SECTION_PERMISSION_BY_NAV = {
   dashboard: 'dashboard',
   customers: 'customers',
   'business-contacts': 'customers',
+  personnel: 'customers',
   inventory: 'inventory',
   'bot-orders': 'bot_orders',
   quotations: 'quotations',
@@ -86,7 +88,7 @@ const SECTION_PERMISSION_BY_NAV = {
 };
 const SECTION_FALLBACK_ORDER = [
   'dashboard', 'customers', 'inventory', 'quotations', 'official', 'cashbook',
-  'calendar', 'reminders', 'bot-orders', 'business-contacts', 'reports', 'analytics',
+  'calendar', 'reminders', 'bot-orders', 'business-contacts', 'personnel', 'reports', 'analytics',
   'tutorial', 'contact', 'support', 'backup',
 ];
 const GLOBAL_SEARCH_TABLES = [
@@ -96,6 +98,7 @@ const GLOBAL_SEARCH_TABLES = [
   { table: 'invoices', section: 'official', label: 'فاکتور رسمی' },
 ];
 const SECTION_THEME_ICONS = {
+  personnel: '👥',
   dashboard: '📊',
   customers: '👥',
   'business-contacts': '📇',
@@ -116,6 +119,7 @@ const SECTION_THEME_ICONS = {
   support: '🎧',
 };
 const SECTION_TITLES = {
+  personnel: 'همکاران مجموعه',
   dashboard: 'داشبورد',
   customers: 'مشتریان',
   'business-contacts': 'دفترچه کاری',
@@ -151,6 +155,10 @@ const getSectionPermissionSignature = (membership) => Object.entries(membership?
 const createSectionAccessChecker = (hasMembership, isAdmin, permissionSignature) => (section) => {
   if (section === 'organization-creation') return hasMembership;
   if (isAdmin) return true;
+  if (section === 'personnel') {
+    const permissions = permissionSignature.split('\u0000');
+    return permissions.includes('customers') || permissions.includes('accounting');
+  }
   const permission = SECTION_PERMISSION_BY_NAV[section] || section;
   return permissionSignature.split('\u0000').includes(permission);
 };
@@ -1603,6 +1611,7 @@ export default function App() {
           )}
           {section === 'customers' && <CustomersPanel businessName={businessName} />}
           {section === 'business-contacts' && <BusinessContactsPanel organizationId={activeOrganizationId} />}
+          {section === 'personnel' && <PersonnelPanel organizationId={activeOrganizationId} canManagePayroll={hasSectionAccess('cashbook')} />}
           {section === 'inventory' && (
             <InventoryPanel
               items={inventory}
@@ -2272,6 +2281,15 @@ export default function App() {
             >
               <span className="nav-icon">📇</span>
               <span className="nav-text">دفترچه کاری</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-button ${navigationSection === 'personnel' ? 'active' : ''}`}
+              hidden={!hasSectionAccess('personnel')}
+              onClick={() => handleSectionChange('personnel')}
+            >
+              <span className="nav-icon">👥</span>
+              <span className="nav-text">همکاران مجموعه</span>
             </button>
             <button
               type="button"
