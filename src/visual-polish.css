@@ -264,6 +264,226 @@ body {
     overscroll-behavior-inline: contain;
     -webkit-overflow-scrolling: touch;
   }
+
+  #root,
+  #root body,
+  #root .panel-container {
+    font-size: 14px;
+  }
+
+  #root :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+    select,
+    textarea
+  ) {
+    font-size: 16px !important;
+  }
+
+  #root .sms-auth-panel h1 {
+    font-size: 22px !important;
+  }
+
+  #root .panel-container :is(h1, h2, h3, h4, h5, h6) {
+    line-height: 1.45;
+  }
+
+  #root .panel-container h1 {
+    font-size: 22px !important;
+  }
+
+  #root .panel-container h2 {
+    font-size: 20px !important;
+  }
+
+  #root .panel-container h3 {
+    font-size: 18px !important;
+  }
+
+  #root .panel-container h4 {
+    font-size: 16px !important;
+  }
+
+  #root .panel-container :is(p, label) {
+    font-size: 14px;
+  }
+
+  #root .panel-container small {
+    font-size: 12px;
+  }
+
+  #root .panel-container :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+    select,
+    textarea
+  ) {
+    font-size: 16px !important;
+  }
+
+  #root .panel-container button:not(.nav-button):not(.calendar-day):not(.icon-button) {
+    font-size: 13px !important;
+  }
+
+  #root .panel-container :is(th, td) {
+    font-size: 12px !important;
+  }
+
+  #root .calendar-weekday,
+  #root .calendar-more-events,
+  #root .calendar-event-chip,
+  #root .analytics-chart-label {
+    font-size: 10px !important;
+  }
+
+  #root .calendar-day-number {
+    font-size: 12px !important;
+  }
+
+  #root .inventory-panel.inventory-panel {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  #root .inventory-page-heading h2 {
+    font-size: 20px !important;
+  }
+
+  #root .inventory-page-heading p,
+  #root .inventory-eyebrow,
+  #root .inventory-results-note {
+    font-size: 13px;
+  }
+
+  #root .inventory-summary-card {
+    min-height: 68px;
+  }
+
+  #root .inventory-summary-card > span {
+    font-size: 12px;
+  }
+
+  #root .inventory-summary-card strong {
+    font-size: 20px;
+  }
+
+  #root .inventory-toolbar-main,
+  #root .inventory-toolbar-actions {
+    width: 100%;
+  }
+
+  #root .inventory-search-field {
+    flex-basis: 100%;
+  }
+
+  #root .inventory-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px;
+  }
+
+  #root .inventory-card-content {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  #root .inventory-card-content h3 {
+    font-size: 16px;
+  }
+
+  #root .inventory-card-meta,
+  #root .inventory-card-price,
+  #root .inventory-card-cost {
+    font-size: 13px;
+  }
+
+  #root .inventory-card-price strong,
+  #root .inventory-card-cost strong {
+    font-size: 14px;
+  }
+
+  #root .inventory-card-actions button {
+    min-height: 44px;
+    font-size: 13px !important;
+  }
+
+  #root .quotation-items-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+  }
+
+  #root .quotation-items-table tbody .quotation-items-empty-row {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  #root .quotation-items-table tbody .quotation-items-empty-row td {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  #root .quotation-items-table tbody .quotation-items-empty-row td::before {
+    content: none !important;
+  }
+
+  #root .quotation-items-table .quotation-items-empty-row .empty-state {
+    width: 100% !important;
+    min-height: 240px;
+    align-content: center;
+    padding: 20px 16px !important;
+  }
+
+  #root .quotation-items-table .quotation-items-empty-row .empty-state h3 {
+    width: 100%;
+    font-size: 18px !important;
+  }
+
+  #root .quotation-items-table .quotation-items-empty-row .empty-state p {
+    width: 100%;
+    max-width: 260px;
+    font-size: 14px;
+  }
+
+  #root .quotation-items-table tbody tr:not(.quotation-items-empty-row) {
+    gap: 3px;
+  }
+
+  #root .quotation-items-table tbody tr:not(.quotation-items-empty-row) td {
+    display: grid !important;
+    grid-template-columns: minmax(92px, 38%) minmax(0, 1fr);
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 38px;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0 !important;
+  }
+
+  #root .quotation-items-table tbody tr:not(.quotation-items-empty-row) td::before {
+    flex: none;
+    color: #64748b;
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  #root .quotation-items-table tbody tr:not(.quotation-items-empty-row) td.quotation-item-delete-cell::before {
+    content: none;
+  }
+
+  #root .quotation-items-table tbody tr:not(.quotation-items-empty-row) td :is(input, select) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 36px !important;
+  }
+
+  #root .quotation-items-table tbody tr:not(.quotation-items-empty-row) .quotation-item-rental-cell {
+    min-width: 0 !important;
+  }
 }
 
 @media (max-width: 420px) {

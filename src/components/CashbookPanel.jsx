@@ -123,6 +123,11 @@ export default function CashbookPanel() {
       String(second.transaction_date).localeCompare(String(first.transaction_date))
       || Number(second.id || 0) - Number(first.id || 0)
     )), [transactions, dateFrom, dateTo]);
+  const personnelIds = useMemo(() => new Set(personnel.map((person) => String(person.id))), [personnel]);
+  const periodSalaryTransactions = useMemo(() => periodTransactions
+    .filter((transaction) => transaction.transaction_type === 'expense'
+      && transaction.category === 'حقوق و دستمزد'
+      && personnelIds.has(String(transaction.personnel_id))), [periodTransactions, personnelIds]);
   const reversedTransactionIds = useMemo(() => new Set(
     transactions
       .map((transaction) => transaction.reversal_of_transaction_id)
@@ -141,7 +146,9 @@ export default function CashbookPanel() {
   );
   const periodDetailsTransactions = periodDetailsType === 'income'
     ? periodTransactions.filter((transaction) => transaction.transaction_type === 'income')
-    : periodDetailsType === 'expense'
+    : periodDetailsType === 'payroll'
+      ? periodSalaryTransactions
+      : periodDetailsType === 'expense'
       ? [
         ...periodTransactions.filter((transaction) => transaction.transaction_type === 'expense'),
         ...periodCostOfGoodsEntries,
@@ -149,11 +156,15 @@ export default function CashbookPanel() {
       : [...periodTransactions, ...periodCostOfGoodsEntries];
   const periodDetailsTitle = periodDetailsType === 'income'
     ? 'جزئیات دریافتی‌های دوره'
+    : periodDetailsType === 'payroll'
+      ? 'جزئیات حقوق و دستمزد دوره'
     : periodDetailsType === 'expense'
       ? 'جزئیات هزینه‌های دوره'
       : 'جزئیات گردش‌های دوره';
   const periodDetailsTotal = periodDetailsType === 'all'
     ? periodSummary.income - periodSummary.expenses
+    : periodDetailsType === 'payroll'
+      ? periodSalaryTransactions.reduce((total, transaction) => total + Number(transaction.amount || 0), 0)
     : periodDetailsType === 'expense'
       ? periodSummary.expenses
       : periodDetailsTransactions.reduce(
@@ -652,6 +663,19 @@ export default function CashbookPanel() {
           >
             <span>هزینهٔ دوره</span><strong>{money(periodSummary.expenses)}</strong>
             <small>شامل هزینهٔ نقدی و بهای تمام‌شدهٔ فروش · جزئیات با دوبار کلیک</small>
+          </article>
+          <article
+            className="cashbook-period-payroll cashbook-period-card"
+            role="button"
+            tabIndex={0}
+            aria-label="نمایش جزئیات حقوق و دستمزد پرداخت‌شدهٔ دوره؛ دوبار کلیک کنید"
+            title="برای مشاهدهٔ جزئیات دوبار کلیک کنید"
+            onDoubleClick={() => openPeriodDetails('payroll')}
+            onKeyDown={(event) => handlePeriodCardKeyDown(event, 'payroll')}
+          >
+            <span>حقوق و دستمزد دوره</span>
+            <strong>{money(periodSalaryTransactions.reduce((total, transaction) => total + Number(transaction.amount || 0), 0))}</strong>
+            <small>مجموع پرداخت‌های ثبت‌شده · جزئیات با دوبار کلیک</small>
           </article>
           <article
             className="cashbook-period-net cashbook-period-card"

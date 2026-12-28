@@ -2176,10 +2176,33 @@ textarea:focus-visible {
     white-space: normal;
   }
 
+  .quotation-inventory-picker-table td[data-mobile-label]::before {
+    flex: 0 0 auto;
+    color: #64748b;
+    content: attr(data-mobile-label) ":";
+    font-size: 11px;
+    font-weight: 800;
+  }
+
   .quotation-inventory-picker-table td:nth-child(2),
   .quotation-inventory-picker-table td:nth-child(10),
   .quotation-inventory-picker-table td:nth-child(11) {
     grid-column: 1 / -1;
+  }
+
+  .quotation-inventory-picker-table td:nth-child(1),
+  .quotation-inventory-picker-table td:nth-child(3),
+  .quotation-inventory-picker-table td:nth-child(4),
+  .quotation-inventory-picker-table td:nth-child(5),
+  .quotation-inventory-picker-table td:nth-child(6),
+  .quotation-inventory-picker-table td:nth-child(7),
+  .quotation-inventory-picker-table td:nth-child(8),
+  .quotation-inventory-picker-table td:nth-child(9) {
+    grid-column: 1 / -1;
+  }
+
+  .quotation-inventory-picker-table td:nth-child(1) {
+    display: none;
   }
 
   .quotation-inventory-picker-table td:nth-child(2) {
@@ -5011,7 +5034,7 @@ textarea:focus-visible {
 
   .cashbook-period-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
   }
 
@@ -5037,6 +5060,11 @@ textarea:focus-visible {
   .cashbook-period-income {
     background: #effcf5 !important;
     color: #16804f;
+  }
+
+  .cashbook-period-payroll {
+    background: #fff8eb !important;
+    color: #9a5b08;
   }
 
   .cashbook-period-expense {

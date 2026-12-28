@@ -73,6 +73,12 @@ const win95Style = {
   }
 };
 
+const isMobileViewport = () => (
+  typeof window !== 'undefined'
+  && typeof window.matchMedia === 'function'
+  && window.matchMedia('(max-width: 600px)').matches
+);
+
 const hasInventoryReference = (value) => (
   value !== undefined
   && value !== null
@@ -511,7 +517,8 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
       return;
     }
 
-    const printWindow = window.open('', '_blank');
+    const mobileViewport = isMobileViewport();
+    const printWindow = mobileViewport ? null : window.open('', '_blank');
     setIsSaving(true);
     try {
       if (editingQuotationId && savedInvoices.some((invoice) => (
@@ -591,7 +598,7 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
       }
       await fetchInvoices();
 
-      if (printWindow) {
+      if (!mobileViewport && printWindow) {
         const quotationRows = linkedItems.map((item) => {
           const quantity = getQuantity(item.requestedQuantity);
           const isRent = item.item_type === 'rent';
@@ -642,7 +649,7 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
         });
         printWindow.document.write(quotationHtml);
         printWindow.document.close();
-      } else {
+      } else if (!mobileViewport) {
         toast('warning', 'پیش‌فاکتور ذخیره شد؛ مرورگر پنجرهٔ چاپ را مسدود کرد. اجازهٔ بازشدن پنجره‌های جدید را فعال کنید و دوباره تلاش کنید.');
       }
     } catch (err) { 
@@ -1162,9 +1169,9 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
             disabled={isSaving}>
             {isSaving
               ? 'در حال ذخیره‌سازی...'
-              : editingQuotationId
-                ? 'ذخیره تغییرات و چاپ'
-                : 'چاپ و ذخیره پیش‌فاکتور'}
+              : isMobileViewport()
+                ? (editingQuotationId ? 'ذخیره تغییرات' : 'ذخیره پیش‌فاکتور')
+                : (editingQuotationId ? 'ذخیره تغییرات و چاپ' : 'چاپ و ذخیره پیش‌فاکتور')}
           </button>
         </aside>
       </div>
@@ -1429,8 +1436,8 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
                           }}
                           title={isEditing ? 'ویرایش کالا' : 'برای افزودن، تعداد را وارد و دکمهٔ افزودن را بزنید'}
                         >
-                          <td>{isSelected ? '✓' : formatDisplay(index + 1)}</td>
-                          <td onClick={(event) => {
+                          <td data-mobile-label="ردیف">{isSelected ? '✓' : formatDisplay(index + 1)}</td>
+                          <td data-mobile-label="عنوان کالا / خدمت" onClick={(event) => {
                             event.stopPropagation();
                             if (!isEditing) handleTogglePickerItem(item);
                           }}>
@@ -1458,7 +1465,7 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
                               </div>
                             )}
                           </td>
-                          <td>
+                          <td data-mobile-label="نوع کالا">
                             {isEditing ? (
                               <select
                                 aria-label="نوع کالا"
@@ -1475,7 +1482,7 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
                               </span>
                             )}
                           </td>
-                          <td className="quotation-inventory-stock-cell">
+                          <td className="quotation-inventory-stock-cell" data-mobile-label="موجودی">
                             {pickerStockLoading
                               ? '…'
                               : pickerStockError
@@ -1484,7 +1491,7 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
                                   ? '—'
                                   : formatDisplay(onHand)}
                           </td>
-                          <td className="quotation-inventory-stock-cell">
+                          <td className="quotation-inventory-stock-cell" data-mobile-label="رزرو">
                             {pickerStockLoading
                               ? '…'
                               : pickerStockError
@@ -1493,7 +1500,7 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
                                   ? '—'
                                   : formatDisplay(reserved)}
                           </td>
-                          <td className="quotation-inventory-stock-cell">
+                          <td className="quotation-inventory-stock-cell" data-mobile-label="آزاد">
                             {pickerStockLoading
                               ? '…'
                               : pickerStockError
@@ -1503,7 +1510,11 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
                                   : formatDisplay(available)}
                           </td>
                           {['price_level1', 'price_level2', 'price_level3'].map((priceField, priceIndex) => (
-                            <td key={priceField} onClick={(event) => event.stopPropagation()}>
+                            <td
+                              key={priceField}
+                              data-mobile-label={`قیمت فروش · درجه ${formatDisplay(priceIndex + 1)}`}
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               {isEditing ? (
                                 <FormattedNumberInput
                                   aria-label={`نرخ سطح ${priceIndex + 1}`}
@@ -1516,7 +1527,7 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
                               )}
                             </td>
                           ))}
-                          <td onClick={(event) => event.stopPropagation()}>
+                          <td data-mobile-label="تعداد" onClick={(event) => event.stopPropagation()}>
                             <FormattedNumberInput
                               aria-label={`تعداد ${item.title}`}
                               allowDecimal
@@ -1528,7 +1539,7 @@ export default function QuotationPanel({ inventoryItems = [], onItemSelected, on
                               onClick={(event) => event.stopPropagation()}
                             />
                           </td>
-                          <td onClick={(event) => event.stopPropagation()}>
+                          <td data-mobile-label="عملیات" onClick={(event) => event.stopPropagation()}>
                             {isEditing ? (
                               <div className="quotation-inventory-picker-edit-actions">
                                 <button

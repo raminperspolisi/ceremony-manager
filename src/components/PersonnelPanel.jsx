@@ -187,6 +187,7 @@ export default function PersonnelPanel({ organizationId, canManagePayroll = fals
       : { error: null };
     setBusy(false);
     if (linkResult.error) { setError(`پرداخت ثبت شد اما اتصال به پروندهٔ همکار ناموفق بود: ${linkResult.error.message}`); return; }
+    window.dispatchEvent(new Event('offline-data-updated'));
     setPayFormOpen(false);
     setEditingPayment(null);
     toast('success', editingPayment ? 'پرداخت حقوق با حفظ سابقه اصلاح شد.' : 'پرداخت حقوق ثبت شد.');
