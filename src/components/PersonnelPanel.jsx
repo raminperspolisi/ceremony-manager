@@ -86,12 +86,19 @@ export default function PersonnelPanel({ organizationId, canManagePayroll = fals
       .some((value) => String(value || '').toLocaleLowerCase('fa-IR').includes(query)));
   }, [people, search]);
   const selectedPerson = people.find((person) => String(person.id) === String(selectedId));
+  const reversedTransactionIds = useMemo(() => new Set(
+    transactions
+      .map((transaction) => transaction.reversal_of_transaction_id)
+      .filter((id) => id !== null && id !== undefined)
+      .map(String),
+  ), [transactions]);
   const salaryPayments = useMemo(() => transactions
     .filter((item) => String(item.personnel_id) === String(selectedId)
       && item.transaction_type === 'expense'
-      && item.category === 'حقوق و دستمزد')
+      && item.category === 'حقوق و دستمزد'
+      && !reversedTransactionIds.has(String(item.id)))
     .sort((a, b) => String(b.payroll_month || b.transaction_date).localeCompare(String(a.payroll_month || a.transaction_date))),
-  [transactions, selectedId]);
+  [transactions, selectedId, reversedTransactionIds]);
 
   const openNewPerson = () => {
     setEditingPersonId(null);

@@ -15,6 +15,7 @@ import {
   EXPENSE_CATEGORIES,
   formatJalaliDate,
   getPeriodCostOfGoodsEntries,
+  isCashbookDateInRange,
   maskCardNumber,
   normalizeCardNumber,
   parseJalaliDate,
@@ -117,23 +118,25 @@ export default function CashbookPanel() {
     [transactions, dateFrom, dateTo, invoices],
   );
   const periodTransactions = useMemo(() => transactions
-    .filter((transaction) => transaction.transaction_date >= dateFrom
-      && transaction.transaction_date <= dateTo)
+    .filter((transaction) => isCashbookDateInRange(transaction.transaction_date, dateFrom, dateTo))
     .sort((first, second) => (
       String(second.transaction_date).localeCompare(String(first.transaction_date))
       || Number(second.id || 0) - Number(first.id || 0)
     )), [transactions, dateFrom, dateTo]);
-  const personnelIds = useMemo(() => new Set(personnel.map((person) => String(person.id))), [personnel]);
-  const periodSalaryTransactions = useMemo(() => periodTransactions
-    .filter((transaction) => transaction.transaction_type === 'expense'
-      && transaction.category === 'حقوق و دستمزد'
-      && personnelIds.has(String(transaction.personnel_id))), [periodTransactions, personnelIds]);
   const reversedTransactionIds = useMemo(() => new Set(
     transactions
       .map((transaction) => transaction.reversal_of_transaction_id)
       .filter((id) => id !== null && id !== undefined)
       .map(String),
   ), [transactions]);
+  const periodSalaryTransactions = useMemo(
+    () => transactions.filter((transaction) => (
+      transaction.transaction_type === 'expense'
+      && transaction.category === 'حقوق و دستمزد'
+      && !reversedTransactionIds.has(String(transaction.id))
+    )),
+    [transactions, reversedTransactionIds],
+  );
   const isEditingTransactionTypeLocked = Boolean(editingTransaction && (
     editingTransaction.invoice_id
     || invoiceExpenseTransactionIds.has(String(editingTransaction.id))
@@ -264,8 +267,8 @@ export default function CashbookPanel() {
       || String(transaction.account_id) === accountFilter
       || String(transaction.transfer_to_account_id) === accountFilter)
     && (typeFilter === 'all' || transaction.transaction_type === typeFilter)
-    && transaction.transaction_date >= dateFrom
-    && transaction.transaction_date <= dateTo
+    && ((transaction.transaction_type === 'expense' && transaction.category === 'حقوق و دستمزد')
+      || isCashbookDateInRange(transaction.transaction_date, dateFrom, dateTo))
     && (!ledgerSearch.trim() || [
       transaction.description,
       transaction.category,
@@ -777,6 +780,15 @@ export default function CashbookPanel() {
                           <div>
                             <dt>دسته‌بندی</dt>
                             <dd>{transaction.category}</dd>
+                          </div>
+                        )}
+                        {periodDetailsType === 'payroll' && transaction.personnel_id && (
+                          <div>
+                            <dt>همکار</dt>
+                            <dd>{(() => {
+                              const person = personnel.find((item) => String(item.id) === String(transaction.personnel_id));
+                              return person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : 'همکار حذف‌شده';
+                            })()}</dd>
                           </div>
                         )}
                         {invoice && (
