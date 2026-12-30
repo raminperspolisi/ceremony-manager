@@ -6,6 +6,8 @@ import {
   getInvoiceSalesCost,
   getPeriodCostOfGoodsEntries,
   getInvoicePaymentStatus,
+  getPeriodPayrollTransactions,
+  isCashbookDateInRange,
   maskCardNumber,
   normalizeCardNumber,
   parseJalaliDate,
@@ -82,6 +84,22 @@ test('cashbook period summary totals income, expenses, and transfer amounts by d
   ], '2026-10-01', '2026-10-31');
 
   assert.deepEqual(summary, { income: 100, expenses: 25, transfers: 50 });
+});
+
+test('period payroll totals include personnel-linked and general payroll payments in the selected date range', () => {
+  const payroll = getPeriodPayrollTransactions([
+    { transaction_type: 'expense', category: 'حقوق و دستمزد', amount: 1200, personnel_id: 'person-1', transaction_date: '2026-10-10' },
+    { transaction_type: 'expense', category: 'حقوق و دستمزد', amount: 800, personnel_id: 'person-1', transaction_date: '2026-11-01' },
+    { transaction_type: 'expense', category: 'حقوق و دستمزد', amount: 400, transaction_date: '2026-10-10' },
+    { transaction_type: 'expense', category: 'حقوق و دستمزد', amount: 300, transaction_date: '۲۰۲۶/۱۰/۱۲' },
+    { transaction_type: 'expense', category: 'اجاره', amount: 500, transaction_date: '2026-10-10' },
+  ], '2026-10-01', '2026-10-31');
+
+  assert.deepEqual(payroll.map((transaction) => transaction.amount), [1200, 400, 300]);
+});
+
+test('cashbook date range accepts slash-separated Persian-digit dates', () => {
+  assert.equal(isCashbookDateInRange('۲۰۲۶/۱۰/۱۲', '2026-10-01', '2026-10-31'), true);
 });
 
 test('period expenses include sale costs from issued invoices but exclude rental items', () => {

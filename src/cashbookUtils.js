@@ -93,6 +93,24 @@ export const getPeriodCostOfGoodsEntries = (invoices, fromDate, toDate) => invoi
   }];
 });
 
+export const normalizeCashbookDate = (value) => String(value || '')
+  .slice(0, 10)
+  .replace(/\//g, '-')
+  .replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit));
+
+export const isCashbookDateInRange = (value, fromDate, toDate) => {
+  const transactionDate = normalizeCashbookDate(value);
+  const startDate = normalizeCashbookDate(fromDate);
+  const endDate = normalizeCashbookDate(toDate);
+  return transactionDate >= startDate && transactionDate <= endDate;
+};
+
+export const getPeriodPayrollTransactions = (transactions, fromDate, toDate) => transactions.filter((transaction) => {
+  return transaction.transaction_type === 'expense'
+    && transaction.category === 'حقوق و دستمزد'
+    && isCashbookDateInRange(transaction.transaction_date, fromDate, toDate);
+});
+
 export const summarizeCashTransactions = (transactions, fromDate, toDate, invoices = []) => {
   const summary = transactions.reduce((current, transaction) => {
     if (transaction.transaction_date < fromDate || transaction.transaction_date > toDate) return current;
