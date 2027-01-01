@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { readTable } from '../offlineSync';
-import moment from 'jalali-moment';
 import html2canvas from 'html2canvas';
 import { formatMoney, formatPersianDigits } from '../styles';
-import { attachCustomerPhones } from '../remindersUtils';
+import { attachCustomerPhones, formatReminderDate, getInvoiceReminderDates } from '../remindersUtils';
 
 const getInvoiceItems = (invoice) => (
   [invoice.items_data, invoice.items_json, invoice.items]
@@ -18,35 +17,6 @@ const getUnitPrice = (item) => {
   if (priceLevel === '2') return Number(item.p2 || 0);
   if (priceLevel === '3') return Number(item.p3 || 0);
   return Number(item.p1 ?? item.unit_price ?? item.price ?? 0);
-};
-
-const formatDate = (value) => {
-  if (!value) return 'ثبت نشده';
-
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime())
-      ? 'تاریخ نامعتبر'
-      : moment(value).locale('fa').format('jYYYY/jMM/jDD');
-  }
-
-  const normalized = String(value)
-    .trim()
-    .replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))
-    .replace(/[٠-٩]/g, (digit) => '٠١٢٣٤٥٦٧٨٩'.indexOf(digit));
-  const jalaliDate = /^(13|14)\d{2}[/-]/.test(normalized);
-  const isoDate = /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(normalized);
-  const gregorianSlashDate = /^\d{4}\/\d{1,2}\/\d{1,2}$/.test(normalized);
-  const parsedDate = jalaliDate
-    ? moment(normalized.replace(/-/g, '/'), 'jYYYY/jM/jD', true)
-    : isoDate
-      ? moment(normalized, moment.ISO_8601, true)
-      : gregorianSlashDate
-        ? moment(normalized, 'YYYY/M/D', true)
-        : null;
-
-  return parsedDate?.isValid()
-    ? parsedDate.locale('fa').format('jYYYY/jMM/jDD')
-    : 'تاریخ نامعتبر';
 };
 
 const getInvoiceSummary = (invoice) => {
@@ -114,8 +84,8 @@ const createInvoiceImageMarkup = (invoice, businessName, logoUrl) => {
         <div style="display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:8px;">
           <span><strong>شماره فاکتور:</strong> #${escapeHtml(formatPersianDigits(invoiceNumber))}</span>
           <span><strong>شماره تماس:</strong> ${escapeHtml(formatPersianDigits(invoice.customer_phone || invoice.phone || 'ثبت نشده'))}</span>
-          <span><strong>تاریخ ثبت:</strong> ${escapeHtml(formatDate(invoice.order_date || invoice.created_at))}</span>
-          <span><strong>تاریخ مراسم:</strong> ${escapeHtml(formatDate(invoice.ceremony_date))}</span>
+          <span><strong>تاریخ ثبت:</strong> ${escapeHtml(formatReminderDate(getInvoiceReminderDates(invoice).registrationDate))}</span>
+          <span><strong>تاریخ مراسم:</strong> ${escapeHtml(formatReminderDate(getInvoiceReminderDates(invoice).ceremonyDate))}</span>
         </div>
         ${(invoice.customer_address || invoice.address) ? `<div><strong>نشانی:</strong> ${escapeHtml(invoice.customer_address || invoice.address)}</div>` : ''}
       </div>
@@ -409,7 +379,7 @@ export default function RemindersPanel({ businessName = 'تشریفات آژو',
                 </div>
                 <div className="reminders-mobile-meta">
                   <span><strong>تماس:</strong> {invoice.customer_phone || invoice.phone || 'ثبت نشده'}</span>
-                  <span><strong>مراسم:</strong> {formatDate(invoice.ceremony_date)}</span>
+                  <span><strong>مراسم:</strong> {formatReminderDate(getInvoiceReminderDates(invoice).ceremonyDate)}</span>
                   <span><strong>مبلغ:</strong> {formatMoney(summary.total)}</span>
                   <span><strong>پرداختی:</strong> {formatMoney(summary.paid)}</span>
                 </div>
@@ -443,7 +413,7 @@ export default function RemindersPanel({ businessName = 'تشریفات آژو',
                 {isExpanded && (
                   <div className="reminders-mobile-details">
                     <div className="reminders-mobile-meta">
-                      <span><strong>تاریخ ثبت:</strong> {formatDate(invoice.order_date || invoice.created_at)}</span>
+                      <span><strong>تاریخ ثبت:</strong> {formatReminderDate(getInvoiceReminderDates(invoice).registrationDate)}</span>
                       {(invoice.customer_address || invoice.address) && <span><strong>نشانی:</strong> {invoice.customer_address || invoice.address}</span>}
                     </div>
                     {summary.items.length ? (
@@ -491,8 +461,8 @@ export default function RemindersPanel({ businessName = 'تشریفات آژو',
                         <div style={{ fontWeight: '600' }}>{invoice.customer_name || 'نامشخص'}</div>
                         <div dir="ltr" style={{ marginTop: '4px', color: '#64748b', textAlign: 'right' }}>{invoice.customer_phone || invoice.phone || 'شماره ثبت نشده'}</div>
                       </td>
-                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{formatDate(invoice.order_date || invoice.created_at)}</td>
-                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{formatDate(invoice.ceremony_date)}</td>
+                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{formatReminderDate(getInvoiceReminderDates(invoice).registrationDate)}</td>
+                      <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{formatReminderDate(getInvoiceReminderDates(invoice).ceremonyDate)}</td>
                       <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{formatMoney(summary.total)}</td>
                       <td style={{ padding: '12px', whiteSpace: 'nowrap' }}>{formatMoney(summary.paid)}</td>
                       <td style={{ padding: '12px', whiteSpace: 'nowrap', color: summary.remaining ? '#b91c1c' : '#15803d', fontWeight: '700' }}>{formatMoney(summary.remaining)}</td>
@@ -535,8 +505,8 @@ export default function RemindersPanel({ businessName = 'تشریفات آژو',
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', color: '#475569', fontSize: '0.9rem' }}>
                               <span><strong>مشتری:</strong> {invoice.customer_name || 'ثبت نشده'}</span>
                               <span><strong>شماره تماس:</strong> {invoice.customer_phone || invoice.phone || 'ثبت نشده'}</span>
-                              <span><strong>تاریخ ثبت فاکتور:</strong> {formatDate(invoice.order_date || invoice.created_at)}</span>
-                              <span><strong>تاریخ مراسم:</strong> {formatDate(invoice.ceremony_date)}</span>
+                              <span><strong>تاریخ ثبت فاکتور:</strong> {formatReminderDate(getInvoiceReminderDates(invoice).registrationDate)}</span>
+                              <span><strong>تاریخ مراسم:</strong> {formatReminderDate(getInvoiceReminderDates(invoice).ceremonyDate)}</span>
                               {(invoice.customer_address || invoice.address) && <span><strong>نشانی:</strong> {invoice.customer_address || invoice.address}</span>}
                             </div>
                             {summary.items.length ? (

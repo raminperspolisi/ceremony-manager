@@ -766,8 +766,8 @@ export default function OfficialInvoicesPanel({ businessName = 'تشریفات �
       customerName: inv.customer_name,
       customerPhone: inv.customer_phone,
       customerAddress: inv.customer_address,
-      orderDate: inv.order_date ? formatPersianDigits(inv.order_date) : '—',
-      ceremonyDate: inv.ceremony_date ? formatPersianDigits(inv.ceremony_date) : '—',
+      orderDate: inv.order_date ? formatPersianDate(inv.order_date) : '—',
+      ceremonyDate: inv.ceremony_date ? formatPersianDate(inv.ceremony_date) : '—',
       items: officialItems,
       totals: [
         { label: 'جمع اقلام', value: total + discount },

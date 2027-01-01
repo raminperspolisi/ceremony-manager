@@ -887,6 +887,7 @@ export async function updateRows(table, updates, filters) {
     if (!error) {
       await updateCachedRows(userId, table, filters, updates);
       await cacheRows(userId, table, data || []);
+      window.dispatchEvent(new Event('offline-data-updated'));
       return { data, error: null, offline: false };
     }
     if (!isNetworkError(error)) return { data: null, error };
@@ -895,6 +896,7 @@ export async function updateRows(table, updates, filters) {
   try {
     const changed = await updateCachedRows(userId, table, filters, updates, { pending: true });
     await enqueueMutation(userId, { type: 'update', table, updates, filters });
+    window.dispatchEvent(new Event('offline-data-updated'));
     if (navigator.onLine) void syncPendingMutations();
     return { data: changed, error: null, offline: true };
   } catch (error) {

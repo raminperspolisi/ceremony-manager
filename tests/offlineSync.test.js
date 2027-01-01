@@ -10,10 +10,11 @@ globalThis.document = {
   visibilityState: 'visible',
   addEventListener() {},
 };
+const dispatchedEvents = [];
 globalThis.window = {
   indexedDB: globalThis.indexedDB,
   addEventListener() {},
-  dispatchEvent() {},
+  dispatchEvent(event) { dispatchedEvents.push(event.type); },
   setInterval() {},
   setTimeout,
   clearTimeout,
@@ -25,10 +26,33 @@ const {
   setOfflineOrganization,
   setOfflineUser,
   syncPendingMutations,
+  updateRows,
   warmOfflineCache,
 } = await import('../src/offlineSync.js');
 const { supabase } = await import('../src/supabaseClient.js');
 await supabase.auth.stopAutoRefresh();
+
+test('invoice date updates notify reminder views in offline mode', async () => {
+  setOfflineUser('offline-invoice-date-test-user');
+  setOfflineOrganization('offline-invoice-date-test-organization');
+  globalThis.navigator.onLine = false;
+  const invoice = await insertRows('invoices', [{
+    order_date: '2026-11-01',
+    ceremony_date: '2026-12-01',
+  }]);
+  dispatchedEvents.length = 0;
+
+  const result = await updateRows('invoices', {
+    order_date: '2026-11-02',
+    ceremony_date: '2026-12-02',
+  }, [{ column: 'id', operator: 'eq', value: invoice.data[0].id }]);
+
+  assert.equal(result.offline, true);
+  assert.equal(dispatchedEvents.filter((type) => type === 'offline-data-updated').length, 1);
+  const refreshedInvoices = await readTable('invoices');
+  assert.equal(refreshedInvoices.data[0].order_date, '2026-11-02');
+  assert.equal(refreshedInvoices.data[0].ceremony_date, '2026-12-02');
+});
 
 test('offline invoice inserts are queued and duplicate quotation syncs reconcile to one invoice', async () => {
   setOfflineUser('offline-sync-test-user');

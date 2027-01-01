@@ -1,6 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attachCustomerPhones } from '../src/remindersUtils.js';
+import { attachCustomerPhones, formatReminderDate, getInvoiceReminderDates } from '../src/remindersUtils.js';
+
+test('formats ISO date-only, ISO timestamp, and Jalali reminder dates', () => {
+  assert.equal(formatReminderDate('2026-10-27'), '۱۴۰۵/۰۸/۰۵');
+  assert.equal(formatReminderDate('2026-10-27T09:30:00.000Z'), '۱۴۰۵/۰۸/۰۵');
+  assert.equal(formatReminderDate('۱۴۰۵/۰۸/۰۹'), '۱۴۰۵/۰۸/۰۹');
+  assert.equal(formatReminderDate(new Date('2026-10-27T09:30:00.000Z')), '۱۴۰۵/۰۸/۰۵');
+  assert.equal(formatReminderDate('not-a-date'), 'تاریخ نامعتبر');
+});
+
+test('reminder dates use the invoice registration timestamp and ceremony date', () => {
+  const dates = getInvoiceReminderDates({
+    order_date: '2026-10-25',
+    created_at: '2026-10-27T09:30:00.000Z',
+    ceremony_date: '2026-12-01',
+  });
+
+  assert.deepEqual(dates, {
+    registrationDate: '2026-10-27T09:30:00.000Z',
+    ceremonyDate: '2026-12-01',
+  });
+});
 
 test('fills reminder phone from the linked customer record', () => {
   const invoices = [{ id: 1, customer_id: 12, customer_name: 'مشتری الف' }];
