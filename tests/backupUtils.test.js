@@ -648,6 +648,17 @@ test('restore remaps inventory IDs embedded in invoices and invoice reservation 
     ends_on: '2026-11-03',
     status: 'reserved',
   }];
+  tables.inventory_stock_movements = [{
+    id: 8,
+    inventory_id: 100,
+    warehouse_id: 2,
+    movement_type: 'adjustment',
+    quantity_delta: 1,
+    note: 'اصلاح خودکار تعداد فاکتور رسمی شمارهٔ 5 برای کالای 100',
+    source_type: 'invoice',
+    source_id: '5:100:edit:correction-id',
+    offline_sync_id: 'invoice-correction',
+  }];
   const backup = createBackupDocument(tables, {
     exportedAt: '2026-10-23T00:00:00.000Z',
     userId: 'user-1',
@@ -684,10 +695,12 @@ test('restore remaps inventory IDs embedded in invoices and invoice reservation 
 
   const invoice = inserted.find((entry) => entry.table === 'invoices').rows[0];
   const reservation = inserted.find((entry) => entry.table === 'inventory_reservations').rows[0];
+  const movement = inserted.find((entry) => entry.table === 'inventory_stock_movements').rows[0];
   assert.equal(invoice.items_data[0].inventory_id, 101);
   assert.equal(reservation.inventory_id, 101);
   assert.equal(reservation.warehouse_id, 20);
   assert.equal(reservation.source_id, '50:101');
+  assert.equal(movement.source_id, '50:101:edit:correction-id');
 });
 
 test('restore rejects another account before reading or writing data', async () => {

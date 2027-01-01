@@ -39,12 +39,22 @@ const RESTORE_STEPS = [
   {
     table: 'inventory_stock_movements',
     filter: (row) => !row.reservation_id
-      && !(row.source_type === 'invoice' && row.movement_type === 'sale_issue'),
+      && !(row.source_type === 'invoice' && (
+        row.movement_type === 'sale_issue'
+        || (row.movement_type === 'adjustment'
+          && String(row.note || '').startsWith('اصلاح خودکار تعداد فاکتور رسمی شمارهٔ '))
+      )),
   },
   'inventory_transfers',
   { table: 'inventory_reservations', filter: (row) => row.source_type !== 'invoice' },
   'invoices',
   { table: 'inventory_reservations', filter: (row) => row.source_type === 'invoice' },
+  {
+    table: 'inventory_stock_movements',
+    filter: (row) => row.source_type === 'invoice'
+      && row.movement_type === 'adjustment'
+      && String(row.note || '').startsWith('اصلاح خودکار تعداد فاکتور رسمی شمارهٔ '),
+  },
   { table: 'inventory_stock_movements', filter: (row) => Boolean(row.reservation_id) },
   'financial_accounts',
   { table: 'cash_transactions', filter: (row) => !row.reversal_of_transaction_id },
@@ -106,10 +116,14 @@ export async function restoreBackupDocument(
       row.status = 'reserved';
     }
     if (row.source_type === 'invoice' && typeof row.source_id === 'string') {
-      const [invoiceId, inventoryId] = row.source_id.split(':');
+      const [invoiceId, inventoryId, ...sourceSuffix] = row.source_id.split(':');
       const mappedInvoiceId = restoredIds.get('invoices').get(invoiceId);
       const mappedInventoryId = restoredIds.get('inventory').get(inventoryId);
-      row.source_id = `${mappedInvoiceId ?? invoiceId}:${mappedInventoryId ?? inventoryId}`;
+      row.source_id = [
+        mappedInvoiceId ?? invoiceId,
+        mappedInventoryId ?? inventoryId,
+        ...sourceSuffix,
+      ].join(':');
     }
     const references = table === 'event_tasks'
       ? [['event_id', 'events']]
